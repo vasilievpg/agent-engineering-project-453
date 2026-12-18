@@ -16,7 +16,7 @@ make typecheck
 make test
 ```
 
-Match each test ID to its rule in `behavior.md`. See `specifications.md` for the limits of these checks.
+Run `make spec_report` instead of `make test` to generate `build/requirements.html`. Open the file offline to compare each rule with the observed result. See `specifications.md` for the limits of these checks.
 
 ## Explore the project
 

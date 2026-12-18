@@ -1,12 +1,12 @@
 import { test } from 'node:test';
-import { readFileSync } from 'node:fs';
+import { readRequirements } from './requirements.ts';
 
-const requirements = new Set<string>();
-const text = readFileSync('docs/behavior.md', 'utf8');
-for (const [, id] of text.matchAll(/^## ([A-Z]+-\d+)$/gm)) {
-  if (requirements.has(id)) throw new Error(`Duplicate requirement: ${id}`);
-  requirements.add(id);
-}
+const requirements = readRequirements();
+
+// Optional observer for the in-process reporter. Never run the action twice.
+export const observations = {
+  record: (_name: string, _output: unknown) => {},
+};
 
 export function scenario(title: string) {
   return {
@@ -22,7 +22,11 @@ function example<Input>(name: string, arrange: () => Input) {
     when<Output>(act: (input: Input) => Promise<Output>) {
       return {
         then(check: (result: Output) => void) {
-          test(name, async () => check(await act(arrange())));
+          test(name, async () => {
+            const output = await act(arrange());
+            observations.record(name, output);
+            check(output);
+          });
         },
       };
     },
