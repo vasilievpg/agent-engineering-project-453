@@ -2,9 +2,24 @@
 
 Use English for new project text. Write for the engineer who must decide what to do next. Start with the result, the risk, or the action.
 
-Follow Andrej Karpathy’s advice: aim for “80% of the way to ASD-STE100”. This standard defines Simplified Technical English for aircraft maintenance documentation. The 80% describes the writing style, not a vocabulary quota. Use short, direct sentences. Keep precise project terms even if they are outside the approved dictionary.
+## Decide what to document
+
+In guides and code comments, explain what an experienced engineer might miss. For example, the event’s `release` identifies the shop commit, not the agent commit. Skip the Git tutorial.
+
+Keep one source for each fact. Assume the reader can search the repository. Name the command or function instead of describing its implementation. Keep field lists in the contract.
+
+When you edit a guide or comment, check it against the current project. Correct outdated claims. Remove obsolete instructions and obvious details. Preserve original input, code, and quotations.
+
+## Make documents easy to find
+
+- Choose filenames that tell readers what each file covers in the directory tree. Use headings that name the task or decision.
+- If a filename is unique in the tree, use its name in backticks, such as `contracts.md`. Otherwise, use a path from the repository root, such as `docs/modes/document_writing.md`. Omit the leading slash. Do not use Markdown links or parent directory paths for these references.
+- Keep each Markdown paragraph on one line. Let the editor wrap the text.
+- Use tables only when requested.
 
 ## Make each sentence useful
+
+Follow Andrej Karpathy’s advice: aim for “80% of the way to ASD-STE100”. This standard defines Simplified Technical English for aircraft maintenance documentation. The 80% describes the writing style, not a vocabulary quota. Keep precise project terms even if they are outside the approved dictionary.
 
 - Use short sentences. Give each sentence one job.
 - Name the actor. Say what the agent proposes and what the workflow checks.
@@ -20,9 +35,5 @@ Before: “Following successful execution, the remediation was validated.”
 After: “The search test failed on the original commit. It passed on the proposed change. GitHub has not finished its checks.”
 
 The second version tells the reviewer which result is still missing. Use this style in reports, scenario names, and pull requests.
-
-## Keep one source for each fact
-
-Use a heading that names the task or decision. Keep interface details in the contract. Do not repeat field lists in guides. Preserve original input, code, and quotations.
 
 Before you finish, read the text without the chat history. Can the reader tell what happened, what remains unknown, and who acts next?
