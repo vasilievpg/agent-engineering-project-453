@@ -31,11 +31,25 @@ export function validate(text: string, key: string, evidence: Evidence[]) {
   return report;
 }
 
-export function issueBody(report: Report, evidence: Evidence[]) {
-  return [
-    `Incident: ${report.incidentKey}`, '', '## Facts',
-    ...report.facts.map(f => `- ${f.claim} (${f.refs.join(', ')})`),
-    '', '## Evidence', ...new Set(evidence.map(e => `- \`${e.id}\``)),
+export type Target = { repository: string; release: string };
+export type IssueRequest = { path: '/issues'; title: string; body: string; incidentKey: string };
+
+export function issueRequest(report: Report, evidence: Evidence[], target?: Target): IssueRequest {
+  const ids = [...new Set(evidence.map(e => e.id))];
+  const link = (id: string) => {
+    const source = /^source:([^:]+):(\d+)-(\d+):/.exec(id);
+    if (!source || !target) return `\`${id}\``;
+    const [, path, from, to] = source;
+    return `[${path}:${from}-${to}](https://github.com/${target.repository}/blob/${target.release}/${path}#L${from}-L${to})`;
+  };
+  const cite = ({ claim, refs }: Report['facts'][number]) => `- ${claim} ${refs.map(link).join(', ')}`;
+  const body = [
+    '## Facts', ...report.facts.map(cite),
+    ...(report.hypotheses.length ? ['', '## Possible causes', ...report.hypotheses.flatMap(h => [cite(h), `  - Check: ${h.check}`])] : []),
     '', '## Next action', report.action,
+    ...(report.questions.length ? ['', '## Open questions', ...report.questions.map(q => `- ${q}`)] : []),
+    '', '<details>', '<summary>Evidence IDs</summary>', '', ...ids.map(id => `- \`${id}\``), '', '</details>',
+    '', `Incident: ${report.incidentKey}`,
   ].join('\n');
+  return { path: '/issues', title: report.title, body, incidentKey: report.incidentKey };
 }

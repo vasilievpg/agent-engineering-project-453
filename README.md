@@ -4,7 +4,7 @@
 
 This Hexlet project aims to help an on-call engineer trace a shop error to its cause. A reviewer should be able to check the proposed repair before merging it.
 
-**Status:** Investigate one shop event with OpenRouter or run the scripted scenarios offline. Live publication and repair are not available.
+**Status:** Investigate one shop event with OpenRouter and publish a GitHub issue. You can also run the scripted scenarios offline. The agent cannot repair the shop yet.
 
 ## Run the executable specifications
 
@@ -30,7 +30,26 @@ npm run investigate -- ../incident-lab EVENT_ID
 
 This command spends API credits. It sends a filtered event and requested shop source lines to the model provider. Use only data approved for external processing. The workflow can make up to nine model calls and twelve tool calls in 90 seconds.
 
-Inspect the JSON file in `reports/`. Check the claims against the recorded revision. `INVESTIGATED` means the report passed validation, not that every conclusion is correct. The command cannot publish to GitHub.
+Inspect the JSON file in `reports/`. Check the claims against the recorded revision. `INVESTIGATED` means the report passed validation, not that every conclusion is correct. Without `--publish`, the command does not contact GitHub.
+
+## Publish an investigation
+
+Use your own shop on GitHub.com. The destination must match the checkout's `origin` and belong to the signed-in GitHub CLI user. Use `gh auth login` or supply `GH_TOKEN` to the publisher. Prefer a token limited to this shop with read access to Contents and write access to Issues.
+
+Replace `OWNER/NAME` with your shop and `REPORT.json` with the saved filename. Preview the issue first. Check the destination and remove sensitive data at the source before you publish.
+
+```sh
+npm run issue -- ../incident-lab OWNER/NAME reports/REPORT.json
+npm run issue -- ../incident-lab OWNER/NAME reports/REPORT.json --publish
+```
+
+Both commands check the saved references against the local event and the recorded shop commit. Neither calls the model. Use only trusted local reports. The publisher checks open and closed issues for the incident key. `ISSUE_OPENED` includes the new or existing issue URL. If the result is uncertain, check GitHub before you retry.
+
+For approved public data, you can investigate and publish in one command. This spends API credits and publishes the validated report **without a preview**.
+
+```sh
+npm run investigate -- ../incident-lab EVENT_ID --publish OWNER/NAME
+```
 
 ## Explore the project
 

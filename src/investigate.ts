@@ -1,13 +1,13 @@
 import { Agent, Runner, ToolCallError, tool, type AgentInputItem, type Model } from '@openai/agents';
 import { z } from 'zod';
 import { incidentKey, readEvent, readFile, type Evidence, type ReadResult, type ShopEvent } from './evidence.ts';
-import { liveReport, validate, issueBody, type Report } from './report.ts';
+import { liveReport, validate, issueRequest, type Report, type IssueRequest, type Target } from './report.ts';
 import { scriptedModel, type Reply } from './scripted.ts';
 
-export type IssueRequest = { path: '/issues'; title: string; body: string };
-type Publish = (request: IssueRequest) => Promise<{ issueNumber: number }>;
+export type { IssueRequest } from './report.ts';
+type Publish = (request: IssueRequest) => Promise<{ issueNumber: number; issueUrl?: string } | undefined>;
 type Input = ({ replies: Reply[] } | { live: Model }) & {
-  event: ShopEvent; files: Record<string, string>; github: boolean;
+  event: ShopEvent; files: Record<string, string>; github: boolean | Target;
   config: { maxTurns: number; maxModelCalls: number; maxToolCalls: number; timeoutMs: number };
 };
 
@@ -102,6 +102,7 @@ Use arrays for facts, hypotheses and questions (strings). Use a string for actio
     throw error;
   }
   if (!input.github) return result('INVESTIGATED');
-  const issue = await publish({ path: '/issues', title: report.title, body: issueBody(report, evidence) });
+  const issue = await publish(issueRequest(report, evidence, input.github === true ? undefined : input.github));
+  if (!issue) return result('INVESTIGATED');
   return { ...result('ISSUE_OPENED'), publication: issue };
 }
