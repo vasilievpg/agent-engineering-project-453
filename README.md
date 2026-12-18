@@ -4,7 +4,19 @@
 
 This Hexlet project aims to help an on-call engineer trace a shop error to its cause. A reviewer should be able to check the proposed repair before merging it.
 
-**Status:** The product goal and TypeScript documentation tools are ready. The incident workflow is not implemented yet.
+**Status:** The investigation runs locally with a scripted model and a recording publisher. Live publication and repair are not available.
+
+## Run the executable specifications
+
+Use Node.js 26 and npm. No API key is required.
+
+```sh
+make setup
+make typecheck
+make test
+```
+
+Match each test ID to its rule in `behavior.md`. See `specifications.md` for the limits of these checks.
 
 ## Explore the project
 
