@@ -14,6 +14,7 @@ When you edit a guide or comment, check it against the current project. Correct 
 
 - Choose filenames that tell readers what each file covers in the directory tree. Use headings that name the task or decision.
 - If a filename is unique in the tree, use its name in backticks, such as `contracts.md`. Otherwise, use a path from the repository root, such as `docs/modes/document_writing.md`. Omit the leading slash. Do not use Markdown links or parent directory paths for these references.
+- Make agent instructions self-contained. State the rule without external links. Use project examples, not private notes or conversations.
 - Keep each Markdown paragraph on one line. Let the editor wrap the text.
 - Use tables only when requested.
 
