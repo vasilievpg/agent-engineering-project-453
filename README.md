@@ -12,11 +12,54 @@ Use Node.js 26 and npm. No API key is required.
 
 ```sh
 make setup
-make typecheck
+make lint
 make test
 ```
 
 Run `make spec_report` instead of `make test` to generate `build/requirements.html`. Open the file offline to compare each rule with the observed result. See `specifications.md` for the limits of these checks.
+
+`make lint` checks TypeScript types and runs Oxlint. The `agent.yml` workflow builds the image and runs lint and tests without network access. The separate Hexlet workflow runs the course checks.
+
+## Run the HTTP adapter
+
+Use Node.js 26, Git and GNU Make. Run `make setup` first. The server has no authentication. Bind it to localhost for manual checks.
+
+```sh
+HOST=127.0.0.1 PORT=8080 make start
+```
+
+In another terminal, check readiness and send a JSON request:
+
+```sh
+node -e "fetch('http://127.0.0.1:8080/health').then(r => r.json()).then(console.log)"
+node --input-type=module <<'JS'
+import { readFileSync } from 'node:fs';
+const events = readFileSync('examples/events.jsonl', 'utf8');
+const response = await fetch('http://127.0.0.1:8080/check', {
+  method: 'POST', headers: { 'content-type': 'application/json' },
+  body: JSON.stringify({ operation: 'ingest', events }),
+});
+const { incidents, rejected } = await response.json();
+console.log(incidents.length, 'incidents,', rejected.length, 'rejected lines');
+JS
+```
+
+Expect three incidents and no rejected lines. The default address is `0.0.0.0:8080`. `POST /check` accepts up to 4 MiB. See `contracts.md` for the request formats.
+
+The adapter supports `ingest`, read-only `tools`, `investigate`, `publish_issue` and `run` with `input.phase=investigate`. It uses `model.provider=scripted`. Use the CLI below for a live model or real GitHub. Repair, PRs and CI status checks are not implemented.
+
+- Send `repository.files` for an isolated Git snapshot. For a clone, set `SHOP_URL` before you start the server. Use the same absolute path or URL in `repository.url` and the event release in `repository.ref`.
+- To simulate publication, set `github.apiBase` to the local Hexlet simulator, for example `http://127.0.0.1:8090`. For another simulator address, set `MOCK_GITHUB_URL` on the server to that exact base URL. Never supply a token to the simulator.
+
+## Run in Docker
+
+The build needs network access. The image includes Git, Make, Node.js 26, pnpm and the shop dependency store. When the shop dependencies change, refresh `shop-deps/package.json` and `shop-deps/pnpm-lock.yaml` from the same shop revision. Rebuild the image.
+
+```sh
+docker build -t incident-agent .
+docker run --rm --network none incident-agent make lint test
+docker run --rm -p 127.0.0.1:8080:8080 incident-agent
+```
 
 ## Investigate a local shop event
 

@@ -17,7 +17,7 @@ export function scriptedModel(replies: Reply[]): Model {
           usage,
           output: reply.calls.map(call => ({
             type: 'function_call', name: call.name, callId: `${index}-${call.id}`,
-            arguments: JSON.stringify(call.arguments), status: 'completed',
+            arguments: JSON.stringify(call.name === 'read_file' ? { from: null, to: null, ...call.arguments } : call.arguments), status: 'completed',
           })),
         };
       }
@@ -29,6 +29,6 @@ export function scriptedModel(replies: Reply[]): Model {
         }],
       };
     },
-    async *getStreamedResponse() { throw new Error('Scripts use non-streaming calls'); },
+    getStreamedResponse() { throw new Error('Scripts use non-streaming calls'); },
   };
 }

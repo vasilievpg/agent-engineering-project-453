@@ -1,0 +1,8 @@
+{
+  "overrides": [
+    {
+      "files": ["spec/scenario.ts"],
+      "rules": { "unicorn/no-thenable": "off" }
+    }
+  ]
+}

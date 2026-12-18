@@ -17,15 +17,18 @@ const eventSchema = z.object({
 });
 
 // Read regular source blobs from the recorded commit, not the current working tree.
-function shopFiles(shop: string, revision: string) {
+export function shopFiles(shop: string, revision: string, includeSupportFiles = false) {
   const git = (...args: string[]) => execFileSync('git', ['--no-replace-objects', '-C', shop, ...args], {
     encoding: 'utf8', env: { PATH: process.env.PATH, GIT_NO_LAZY_FETCH: '1' }, stdio: ['ignore', 'pipe', 'ignore'],
   });
   if (git('rev-parse', '--verify', `${revision}^{commit}`).trim() !== revision) throw new Error('Revision mismatch');
   const files: Record<string, string> = {};
-  for (const entry of git('ls-tree', '-rlz', revision, '--', 'src', 'public').split('\0')) {
-    const match = /^100(?:644|755) blob ([a-f0-9]+) +(\d+)\t((?:src|public)\/[\w./-]+\.[jt]s)$/.exec(entry);
+  const paths = ['src', 'public'];
+  if (includeSupportFiles) paths.push('tests', 'README', 'README.md', 'Makefile', 'package.json', 'tsconfig.json');
+  for (const entry of git('ls-tree', '-rlz', revision, '--', ...paths).split('\0')) {
+    const match = /^100(?:644|755) blob ([a-f0-9]+) +(\d+)\t([\w./-]+)$/.exec(entry);
     if (!match || Number(match[2]) > 128000 || /\/(?:\.|node_modules\/)/.test(match[3])) continue;
+    if (!includeSupportFiles && !/\.[jt]s$/.test(match[3])) continue;
     files[match[3]] = git('cat-file', 'blob', match[1]);
   }
   if (!Object.keys(files).length) throw new Error('No shop sources');

@@ -1,6 +1,6 @@
 import { Agent, Runner, ToolCallError, tool, type AgentInputItem, type Model } from '@openai/agents';
 import { z } from 'zod';
-import { incidentKey, readEvent, readFile, type Evidence, type ReadResult, type ShopEvent } from './evidence.ts';
+import { incidentKey, readTool, sha256, type Evidence, type ReadResult, type ShopEvent } from './evidence.ts';
 import { liveReport, validate, issueRequest, type Report, type IssueRequest, type Target } from './report.ts';
 import { scriptedModel, type Reply } from './scripted.ts';
 
@@ -8,7 +8,7 @@ export type { IssueRequest } from './report.ts';
 type Publish = (request: IssueRequest) => Promise<{ issueNumber: number; issueUrl?: string } | undefined>;
 type Input = ({ replies: Reply[] } | { live: Model }) & {
   event: ShopEvent; files: Record<string, string>; github: boolean | Target;
-  config: { maxTurns: number; maxModelCalls: number; maxToolCalls: number; timeoutMs: number };
+  config: { maxTurns: number; maxModelCalls: number; maxToolCalls: number; timeoutMs: number; outputBytes?: number };
 };
 
 type Trace = { name: string; args: unknown; result: ReadResult };
@@ -21,16 +21,18 @@ export async function investigate(input: Input, publish: Publish) {
   const trace: Trace[] = [];
   const validationErrors: string[] = [];
   const signal = AbortSignal.timeout(config.timeoutMs);
+  const toolsHash = sha256(JSON.stringify(['read_event', 'list_files', 'read_file']));
   let turns = 0;
   let report: Report | undefined;
   const result = (stop: string) => ({
     mode: 'live' in input ? 'live' : 'mock', stop, incidentKey: key, trace, calls: trace.length, turns, evidence, validationErrors, report,
+    toolsHash, inputTokens: null, outputTokens: null, costUsd: null,
   });
 
-  function record(name: string, args: unknown, read: () => ReadResult) {
+  function record(name: string, args: Record<string, unknown>) {
     signal.throwIfAborted();
     if (trace.length >= config.maxToolCalls) throw new Stop('TOOL_BUDGET');
-    const output = read();
+    const output = readTool(event, files, name, args, config.outputBytes);
     trace.push({ name, args, result: output });
     if (output.ok) evidence.push(...output.evidence);
     return output;
@@ -66,15 +68,18 @@ Use arrays for facts, hypotheses and questions (strings). Use a string for actio
       tool({
         name: 'read_event', description: 'Read the selected shop event.',
         parameters: z.object({}), errorFunction: null,
-        execute: args => record('read_event', args, () => readEvent(event)),
+        execute: args => record('read_event', args),
+      }),
+      tool({
+        name: 'list_files', description: 'List readable shop files.',
+        parameters: z.object({}), errorFunction: null,
+        execute: args => record('list_files', args),
       }),
       tool({
         name: 'read_file', description: 'Read up to 80 lines. Use from=1 and to=30 for the first 30 lines. Never use 0.',
         parameters: z.object({ path: z.string(), from: z.number().nullable(), to: z.number().nullable() }),
         errorFunction: null,
-        execute: args => record('read_file', args, () => readFile(files, {
-          path: args.path, from: args.from ?? 1, to: args.to ?? 80,
-        })),
+        execute: args => record('read_file', args),
       }),
     ],
   });

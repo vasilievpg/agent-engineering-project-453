@@ -1,0 +1,19 @@
+name: Incident agent
+
+on: [push, pull_request]
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Build the agent
+        run: docker build -t incident-agent .
+      - name: Check types, lint and run the scenarios offline
+        run: docker run --rm --network none incident-agent make lint test

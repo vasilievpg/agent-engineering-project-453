@@ -1,15 +1,19 @@
-.PHONY: setup test typecheck
+.PHONY: setup start lint typecheck test specs spec_report
 
 setup:
-	npm ci
+	npm ci --no-audit --no-fund
 
-test:
-	npm test
+start:
+	node src/server.ts
+
+lint:
+	npm run lint
 
 typecheck:
 	npm run typecheck
 
-.PHONY: specs spec_report
+test:
+	npm test
 
 specs: test
 

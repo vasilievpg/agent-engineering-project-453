@@ -24,7 +24,7 @@ async function main() {
     config: { maxModelCalls: 9, maxTurns: 9, maxToolCalls: 12, timeoutMs: 90000 },
   }, async request => {
     if (!target) throw new Error('Publication disabled');
-    try { return publishIssue(target, request); } catch {
+    try { return await publishIssue(target, request); } catch {
       console.error('Cannot confirm publication. Check GitHub before you retry with the saved report.');
       process.exitCode = 1;
       return undefined;

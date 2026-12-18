@@ -11,7 +11,7 @@ const saved = z.object({
   trace: z.array(z.object({ name: z.string(), ok: z.boolean(), evidence: z.array(z.string()) })),
 });
 
-function main() {
+async function main() {
   const [shop, repository, path, flag, ...extra] = process.argv.slice(2);
   if (!path || (flag !== undefined && flag !== '--publish') || extra.length) throw new Error('Invalid arguments');
   const run = saved.parse(JSON.parse(readFileSync(path, 'utf8')));
@@ -23,7 +23,7 @@ function main() {
   // Rebuild only the evidence recorded by successful reads, not everything in the checkout.
   const evidence: Evidence[] = [];
   for (const step of run.trace) {
-    if (!step.ok) continue;
+    if (!step.ok || (step.name === 'list_files' && !step.evidence.length)) continue;
     const [id] = step.evidence;
     const source = /^source:([^:]+):(\d+)-(\d+):/.exec(id);
     const result = step.name === 'read_event' ? readEvent(event) : step.name === 'read_file' && source
@@ -35,11 +35,11 @@ function main() {
   if (typeof report === 'string') throw new Error(report);
   const request = issueRequest(report, evidence, target);
   if (!flag) return console.log(`${repository}\n${request.title}\n\n${request.body}`);
-  const publication = publishIssue(target, request);
+  const publication = await publishIssue(target, request);
   console.log(JSON.stringify({ stop: 'ISSUE_OPENED', incidentKey: key, release: event.release, publication }));
 }
 
-try { main(); } catch {
+try { await main(); } catch {
   console.error('Cannot confirm publication. Check the report, local shop, GitHub destination and gh access.');
   process.exitCode = 1;
 }
