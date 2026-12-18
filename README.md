@@ -4,7 +4,7 @@
 
 This Hexlet project aims to help an on-call engineer trace a shop error to its cause. A reviewer should be able to check the proposed repair before merging it.
 
-**Status:** The investigation runs locally with a scripted model and a recording publisher. Live publication and repair are not available.
+**Status:** Investigate one shop event with OpenRouter or run the scripted scenarios offline. Live publication and repair are not available.
 
 ## Run the executable specifications
 
@@ -17,6 +17,20 @@ make test
 ```
 
 Run `make spec_report` instead of `make test` to generate `build/requirements.html`. Open the file offline to compare each rule with the observed result. See `specifications.md` for the limits of these checks.
+
+## Investigate a local shop event
+
+Run `make setup`. Set `OPENROUTER_API_KEY` in the local `.env` file. Set `MODEL_ID` to change the default `openai/gpt-4.1-mini`. The model must support tool calls and structured output. Node uses the environment proxy settings if present. Shell variables take precedence over `.env`.
+
+Use a trusted local shop checkout. Select an event ID from its `var/events.jsonl`. The event release must identify a commit in that checkout.
+
+```sh
+npm run investigate -- ../incident-lab EVENT_ID
+```
+
+This command spends API credits. It sends a filtered event and requested shop source lines to the model provider. Use only data approved for external processing. The workflow can make up to nine model calls and twelve tool calls in 90 seconds.
+
+Inspect the JSON file in `reports/`. Check the claims against the recorded revision. `INVESTIGATED` means the report passed validation, not that every conclusion is correct. The command cannot publish to GitHub.
 
 ## Explore the project
 

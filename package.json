@@ -7,10 +7,12 @@
   },
   "scripts": {
     "test": "node --test specs/*.spec.ts",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "investigate": "node --env-file-if-exists=.env --use-env-proxy src/live.ts"
   },
   "dependencies": {
     "@openai/agents": "^0.24.0",
+    "openai": "^7.77.0",
     "zod": "^4.6.7"
   },
   "devDependencies": {

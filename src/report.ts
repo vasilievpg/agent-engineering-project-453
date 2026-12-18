@@ -8,6 +8,11 @@ const schema = z.object({
   questions: z.array(z.string()), action: z.string(),
   decision: z.enum(['repair', 'needs_context']).optional(),
 });
+// Constrain the live response before the independent evidence check.
+export function liveReport(key: string) {
+  return schema.omit({ decision: true }).extend({ incidentKey: z.literal(key) });
+}
+
 export type Report = z.infer<typeof schema>;
 
 export function validate(text: string, key: string, evidence: Evidence[]) {
