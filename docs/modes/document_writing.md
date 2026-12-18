@@ -2,6 +2,8 @@
 
 Use English for new project text. Write for the engineer who must decide what to do next. Start with the result, the risk, or the action.
 
+Follow Andrej Karpathy’s advice: aim for “80% of the way to ASD-STE100”. This standard defines Simplified Technical English for aircraft maintenance documentation. The 80% describes the writing style, not a vocabulary quota. Use short, direct sentences. Keep precise project terms even if they are outside the approved dictionary.
+
 ## Make each sentence useful
 
 - Use short sentences. Give each sentence one job.

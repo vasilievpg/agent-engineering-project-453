@@ -1,5 +1,7 @@
 # Piecemeal growth
 
+In *The Oregon Experiment*, Christopher Alexander and his coauthors describe how small changes can improve the whole. We apply this principle to the incident workflow.
+
 Choose the smallest change that lets an engineer complete a real task. Check the whole workflow, not just the part you changed.
 
 ## Choose the next change
