@@ -1,28 +1,22 @@
-# Агент разбора инцидентов
+# Incident agent
 
 [![hexlet-check](https://github.com/vasilievpg/agent-engineering-project-453/actions/workflows/hexlet-check.yml/badge.svg)](https://github.com/vasilievpg/agent-engineering-project-453/actions)
 
-Соберите workflow с агентом на OpenAI Agents SDK. Получайте ошибки приложения, расследуйте причины и открывайте проверенные PR. Выбирайте Python или TypeScript.
+This Hexlet project aims to help an on-call engineer trace a shop error to its cause. A reviewer should be able to check the proposed repair before merging it.
 
-Учебный проект Хекслета: https://ru.hexlet.io/programs/agent-engineering
+**Status:** The product goal and TypeScript documentation tools are ready. The incident workflow is not implemented yet.
 
+## Explore the project
 
-## Стек
+Use Node.js 26. Run these commands from the repository root. You do not need an API key or a package install.
 
-- Разное
-
-## Установка
-
-<!-- Опишите установку: клонирование, зависимости, переменные окружения -->
-
-```bash
-git clone https://github.com/vasilievpg/agent-engineering-project-453.git
-cd agent-engineering-project-453
+```sh
+node docs/tools/tree.ts
+node docs/tools/outline.ts docs/contracts.md
+node docs/tools/section.ts docs/contracts.md ingest
 ```
 
-## Использование
-
-<!-- Добавьте примеры запуска и запись asciinema — именно это смотрит работодатель -->
+The last command shows how Hexlet expects the workflow to group error events. Hexlet supplied the contract, SDK guide, and examples. The original documents are in Russian.
 
 ---
 
