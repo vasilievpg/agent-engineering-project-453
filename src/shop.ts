@@ -6,7 +6,7 @@ import { z } from 'zod';
 const frame = z.object({
   filename: z.string(), function: z.string().optional(), lineno: z.number().optional(), in_app: z.boolean().optional(),
 });
-const eventSchema = z.object({
+export const eventSchema = z.object({
   event_id: z.string().regex(/^[a-f0-9]{32}$/), release: z.string().regex(/^[a-f0-9]{40}$/),
   tags: z.object({ route: z.string() }),
   exception: z.object({ values: z.array(z.object({

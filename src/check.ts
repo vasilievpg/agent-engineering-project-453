@@ -1,3 +1,4 @@
+import { config } from './limits.ts';
 import { z } from 'zod';
 import { readTool, sha256 } from './evidence.ts';
 import { allowedRepository, ensureIssue } from './github.ts';
@@ -10,11 +11,6 @@ const call = z.object({ id: z.string(), name: z.string(), arguments: z.record(z.
 const model = z.object({ provider: z.literal('scripted'), replies: z.array(z.object({
   calls: z.array(call), report: z.unknown().optional(),
 })) });
-const config = z.object({
-  maxTurns: z.int().nonnegative().max(100).default(25), maxToolCalls: z.int().nonnegative().max(200).default(50),
-  maxModelCalls: z.int().nonnegative().max(100).default(40), timeoutMs: z.int().positive().max(600000).default(600000),
-  outputBytes: z.int().positive().max(4 * 1024 * 1024).default(26000),
-});
 const github = z.object({ repository: z.string(), apiBase: z.string().optional() });
 const source = z.object({ event: eventSchema, repository: repositorySchema, config: config.prefault({}) });
 const runInput = source.extend({ model, phase: z.string().optional(), github: github.optional(), dryRun: z.boolean().optional() });

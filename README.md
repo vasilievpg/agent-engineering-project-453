@@ -94,6 +94,25 @@ For approved public data, you can investigate and publish in one command. This s
 npm run investigate -- ../incident-lab EVENT_ID --publish OWNER/NAME
 ```
 
+## Investigate from a JSON file
+
+Copy `examples/run-input.json` to `var/run-input.json`. Keep the input private. Use `phase: "investigate"` and replace the sample event with one real shop event. Set `repository.url` to your checkout path or public GitHub HTTPS URL. Set `repository.ref` to the full commit SHA in `event.release`. Set `github.repository` to your own shop.
+
+For OpenAI, set `model.provider` to `openai`, set `model.id` and supply `OPENAI_API_KEY`. For OpenRouter, supply `OPENROUTER_API_KEY` and use this `model` object:
+
+```json
+{ "provider": "compatible", "baseUrl": "https://openrouter.ai/api/v1", "id": "openai/gpt-4.1-mini" }
+```
+
+Run **one** of these commands. Both call the live model. The first saves a report only. The second also finds or creates an issue. Replace `OWNER/NAME` with the exact repository name in the file. The file alone cannot authorize publication.
+
+```sh
+npm run investigate -- --input var/run-input.json
+npm run investigate -- --input var/run-input.json --publish OWNER/NAME
+```
+
+After GitHub confirms the issue, the CLI saves its number and URL in `statePath` if set. Use a separate file such as `var/incident-state.json` for each incident and release. A different repository, incident key or release returns `STATE_INPUT_MISMATCH` before the model runs.
+
 ## Explore the project
 
 Use Node.js 26. Run these commands from the repository root. You do not need an API key or a package install.
