@@ -2,15 +2,16 @@ import { z } from 'zod';
 import type { Evidence } from './evidence.ts';
 
 const fact = z.object({ claim: z.string(), refs: z.array(z.string()) });
+const decision = z.enum(['repair', 'needs_context']);
 const schema = z.object({
   incidentKey: z.string(), title: z.string().trim().min(1).max(200),
-  facts: z.array(fact), hypotheses: z.array(fact.extend({ check: z.string() })),
-  questions: z.array(z.string()), action: z.string(),
-  decision: z.enum(['repair', 'needs_context']).optional(),
+  facts: z.array(fact), hypotheses: z.array(fact.extend({ check: z.string().trim().min(1) })),
+  questions: z.array(z.string()), action: z.string().trim().min(1),
+  decision: decision.optional(),
 });
 // Constrain the live response before the independent evidence check.
 export function liveReport(key: string) {
-  return schema.omit({ decision: true }).extend({ incidentKey: z.literal(key) });
+  return schema.extend({ incidentKey: z.literal(key), decision });
 }
 
 export type Report = z.infer<typeof schema>;

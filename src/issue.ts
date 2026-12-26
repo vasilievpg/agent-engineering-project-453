@@ -33,6 +33,7 @@ async function main() {
   }
   const report = validate(JSON.stringify(run.report), key, evidence);
   if (typeof report === 'string') throw new Error(report);
+  if (report.decision === 'needs_context') throw new Error('NEEDS_CONTEXT');
   const request = issueRequest(report, evidence, target);
   if (!flag) return console.log(`${repository}\n${request.title}\n\n${request.body}`);
   const publication = await publishIssue(target, request);

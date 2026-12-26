@@ -46,6 +46,7 @@ export async function check(body: Record<string, unknown>) {
     if (!send) return { error: 'GITHUB_TARGET_DENIED' };
     const report = validate(JSON.stringify(input.report), input.incidentKey, input.evidence);
     if (typeof report === 'string') return { error: report };
+    if (report.decision === 'needs_context') return { error: 'NEEDS_CONTEXT' };
     return send(issueRequest(report, input.evidence));
   }
   if (operation === 'tools') {
