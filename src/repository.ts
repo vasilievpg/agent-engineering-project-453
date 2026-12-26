@@ -37,7 +37,9 @@ export function snapshot(repo: z.infer<typeof repositorySchema>, release: string
     if (!repo.url || repo.url !== process.env.SHOP_URL) return { error: 'SHOP_URL_DENIED' } as const;
     if (!repo.ref || !/^[a-f0-9]{40}$/.test(repo.ref)) return { error: 'SOURCE_REF_MISMATCH' } as const;
     git('clone', '--no-checkout', '--no-local', '--', repo.url, '.');
-    if (git('rev-parse', '--verify', `${repo.ref}^{commit}`) !== release) return { error: 'SOURCE_REF_MISMATCH' } as const;
-    return { baseSha: release, files: shopFiles(root, release, true) };
+    try {
+      if (git('rev-parse', '--verify', `${repo.ref}^{commit}`) !== release) return { error: 'SOURCE_REF_MISMATCH' } as const;
+    } catch { return { error: 'SOURCE_REF_MISMATCH' } as const; }
+    return { baseSha: release, files: shopFiles(root, release) };
   } finally { rmSync(root, { recursive: true, force: true }); }
 }
