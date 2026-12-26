@@ -20,9 +20,9 @@ If a model keeps requesting tools, the workflow stops at the configured limit. I
 
 ## INV-05
 
-Given a failed request and the corresponding shop revision, the agent selects the evidence without a supplied diagnosis. Within the configured read and time limits, it explains how the code produces the reported failure. If the cause depends on a caller, the agent traces the input from the caller to the failing operation. If the server alone explains the failure, no client evidence is required.
+Given a failed request and the corresponding shop revision, the agent selects the evidence without a supplied diagnosis. Within the configured read and time limits, it explains how the code produces the reported failure. If the cause depends on a caller, the agent traces the input from the caller to the failing operation. If the server alone explains the failure, the agent does not read client code to complete the diagnosis.
 
-The report cites the event and the source ranges that support each step as facts. It distinguishes what the event recorded from what the code would do. Only successful reads from this investigation count. A file name, an unrelated range or a matching error message alone cannot establish the cause.
+The report cites the event and the source ranges that support each step as facts. It distinguishes what the event recorded from what the code would do. Only successful reads from this investigation count. A file name, an unrelated range or a matching error message alone cannot establish the cause. A request to the same route from an unrelated function cannot replace a missing link.
 
 ## INV-06
 

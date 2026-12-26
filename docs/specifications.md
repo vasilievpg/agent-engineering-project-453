@@ -12,7 +12,13 @@ In INV-03, the model cites a different file from the one it read. In INV-04, the
 
 `diagnosis.spec.ts` replays proposals through the same investigation. One proposal cites a real line next to the URL builder. Another cites code for a different route. The model has a chance to correct each proposal within the original limits. Accepting the first proposal loses the decisive line or sends an unsupported diagnosis to the local publisher. A separate INV-03 example changes the contents behind a reference without changing its path or range.
 
-These runs use `mode=mock`. A local function records publication requests. No credentials are needed. The scripts supply the reads and the proposals. They test what the workflow accepts, not whether a model can discover the cause. The one-line INV-01 and INV-02 examples check delivery only. No example proves that GitHub accepted an issue or that the HTTP adapter passes the course checks.
+These two suites use `mode=mock`. A local function records publication requests. No credentials are needed. The scripts supply the reads and the proposals. They test what the workflow accepts, not whether a model can discover the cause. The one-line INV-01 and INV-02 examples check delivery only. No example proves that GitHub accepted an issue or that the HTTP adapter passes the course checks.
+
+## Check discovery without API calls
+
+`discovery.spec.ts` uses the SDK model interface (`mode=live`) with a local substitute. It receives the same initial observations as a provider. It never requests reads. The agent must find the sources without a read script. The substitute proposes facts from the observations. It does not evaluate the quality of a real model's reasoning.
+
+The delivery example follows a wrapper argument through a conditional route. The order example must not read client code. In the incomplete delivery example a disconnected builder has the same name and route. The substitute first cites it, then asks for the missing implementation. The workflow must reject the first proposal and stop without a publication request. Only the local recorder can receive a request.
 
 ## Check independent diagnosis
 
