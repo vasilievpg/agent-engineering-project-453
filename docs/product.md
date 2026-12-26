@@ -6,7 +6,9 @@ An on-call engineer needs to know why a shop request failed. A reviewer needs to
 
 A shopper searches for a product and gets an error. The event says a parameter is missing. It does not tell us whether the client sent the wrong name or the server read the wrong field.
 
-The agent investigates the event against the shop version that handled the request. The report should separate facts from possible causes. It should point to the evidence and name any open question. The engineer can stop after the investigation without requesting a repair.
+The engineer supplies the event and the shop version, not a diagnosis or a list of files to inspect. The agent traces the failure to its cause. For example, it may need to compare a request builder with its handler. In another incident the server alone may explain the failure.
+
+The report must let the engineer check why the code fails and distinguish that explanation from what the event actually recorded. If evidence is missing, the engineer needs to know what to check next instead of getting an unsupported diagnosis. The engineer can stop after the investigation without requesting a repair.
 
 ## What would prove a fix?
 

@@ -1,6 +1,6 @@
 # Investigation requirements
 
-These rules apply to `phase=investigate`. The report and evidence formats come from `contracts.md`, sections `Общие форматы` and `Коды`.
+These rules apply to `phase=investigate`. See `contracts.md`, sections `Общие форматы`, `Коды` and `tools и investigate`. The diagnosis rules below describe the quality of the investigation. They do not change the wire format or the order of report validation errors.
 
 ## INV-01
 
@@ -17,3 +17,13 @@ If a report cites evidence the investigation did not obtain, the workflow reject
 ## INV-04
 
 If a model keeps requesting tools, the workflow stops at the configured limit. It records the reason and the calls it made. It must not publish an incomplete investigation.
+
+## INV-05
+
+Given a failed request and the corresponding shop revision, the agent selects the evidence without a supplied diagnosis. Within the configured read and time limits, it explains how the code produces the reported failure. If the cause depends on a caller, the agent traces the input from the caller to the failing operation. If the server alone explains the failure, no client evidence is required.
+
+The report cites the event and the source ranges that support each step as facts. It distinguishes what the event recorded from what the code would do. Only successful reads from this investigation count. A file name, an unrelated range or a matching error message alone cannot establish the cause.
+
+## INV-06
+
+If a proposed diagnosis lacks a necessary link, the investigation must not accept it as grounds for repair or publication. The agent can obtain the missing evidence within the remaining budget. If the gap remains and the agent can still report, it returns `decision=needs_context` and the workflow stops with `NEEDS_CONTEXT` without publishing. The report names the gap and the next action. Each unconfirmed explanation stays a hypothesis with a way to check it. Budget stops still apply.

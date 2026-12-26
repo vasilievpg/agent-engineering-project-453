@@ -10,9 +10,19 @@ Each test name starts with a requirement ID from `behavior.md`. The `covers` ste
 
 In INV-03, the model cites a different file from the one it read. In INV-04, the script repeats its last response. The test checks the actual number of tool calls, not just the final status.
 
-## What a passing run cannot prove
+`diagnosis.spec.ts` replays proposals through the same investigation. One proposal cites a real line next to the URL builder. Another cites code for a different route. The model has a chance to correct each proposal within the original limits. Accepting the first proposal loses the decisive line or sends an unsupported diagnosis to the local publisher. A separate INV-03 example changes the contents behind a reference without changing its path or range.
 
-These runs use `mode=mock`. A local function records publication requests. No credentials are needed. A passing run does not show that a live model will choose useful tools, that GitHub accepted an issue, or that the HTTP adapter passes the course checks.
+These runs use `mode=mock`. A local function records publication requests. No credentials are needed. The scripts supply the reads and the proposals. They test what the workflow accepts, not whether a model can discover the cause. The one-line INV-01 and INV-02 examples check delivery only. No example proves that GitHub accepted an issue or that the HTTP adapter passes the course checks.
+
+## Check independent diagnosis
+
+For a separately authorized model evaluation, call `reviewDiagnosis(example, model)` from `diagnosis.ts` with a fresh SDK model for each case. This is not part of `make test`. A real provider can charge for calls. The function uses synthetic shop snapshots and disables publication. It does not test Git checkout. Do not send the scripts, reference answers or review criteria to the model.
+
+- `search`: Check that the report connects the form, URL builder and handler. The code shows a parameter mismatch. The event alone does not record the URL sent by the browser.
+- `order`: Check that the report explains why a missing optional field causes a server failure. A client defect is not necessary.
+- `missing`: The same search symptom remains but the builder is unavailable. Check that the question and next action identify the missing information. Do not accept the history request as evidence of what the form sent.
+
+Compare the same inputs, model and limits before and after a change. Record the decision, calls, turns and any unsupported claim for each attempt. The shared assertions check the stop, the budget counters and the lines cited by facts. They do not prove that the words follow from those lines. Review each claim against its own references.
 
 ## Read the requirements report
 
