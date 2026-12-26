@@ -71,9 +71,11 @@ Use a trusted local shop checkout. Select an event ID from its `var/events.jsonl
 npm run investigate -- ../incident-lab EVENT_ID
 ```
 
-This command spends API credits. It sends a filtered event and requested shop source lines to the model provider. Use only data approved for external processing. The workflow can make up to nine model calls and twelve tool calls in 90 seconds.
+This command spends API credits. It sends a filtered event, readable paths and selected shop source lines to the model provider. Use only data approved for external processing. The workflow can make up to nine model calls and twelve tool calls in 90 seconds.
 
-Inspect the JSON file in `reports/`. Check the claims against the recorded revision. `INVESTIGATED` means the report passed validation, not that every conclusion is correct. Without `--publish`, the command does not contact GitHub.
+Inspect the JSON file in `reports/`. In the trace, `discovery` marks reads the workflow selected before the first model call. It reads the application frames and looks for client scripts when a query guard fails. This initial pass uses at most eight calls from the same tool budget. The model can ask for more evidence. Those reads have `origin=model`. The report uses full evidence IDs, not the short references shown to the model.
+
+The source check recognizes common JavaScript and TypeScript patterns such as named imports, a wrapper forwarding an argument to `fetch`, and route branches that pass search parameters to a handler. It does not execute shop code or prove which client sent a request. Check the claims against the recorded revision. `INVESTIGATED` means the report passed validation, not that every conclusion is correct. Without `--publish`, the command does not contact GitHub.
 
 ## Publish an investigation
 

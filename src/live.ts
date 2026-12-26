@@ -26,8 +26,8 @@ async function main() {
       return undefined;
     }
   });
-  const trace = run.trace.map(({ name, result }) => ({
-    name, ok: result.ok, evidence: result.ok ? result.evidence.map(e => e.id) : [],
+  const trace = run.trace.map(({ origin, name, result }) => ({
+    origin, name, ok: result.ok, evidence: result.ok ? result.evidence.map(e => e.id) : [],
     error: !result.ok ? result.error : undefined,
   }));
   const record = {

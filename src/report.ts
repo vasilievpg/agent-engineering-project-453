@@ -16,14 +16,16 @@ export function liveReport(key: string) {
 
 export type Report = z.infer<typeof schema>;
 
-export function validate(text: string, key: string, evidence: Evidence[]) {
+export function validate(text: string, key: string, evidence: Evidence[], references?: ReadonlyMap<string, string>) {
   let value: unknown;
   try { value = JSON.parse(text); } catch { return 'INVALID_REPORT'; }
   const parsed = schema.safeParse(value);
   if (!parsed.success || parsed.data.incidentKey !== key) return 'INVALID_REPORT';
   const report = parsed.data;
   const ids = new Set(evidence.map(e => e.id));
-  for (const { claim, refs } of [...report.facts, ...report.hypotheses]) {
+  for (const item of [...report.facts, ...report.hypotheses]) {
+    if (references) item.refs = item.refs.map(ref => references.get(ref) ?? ref);
+    const { claim, refs } = item;
     if (!claim.trim() || !refs.length || refs.some(ref => !ids.has(ref))) return 'UNKNOWN_EVIDENCE';
   }
   const event = evidence.find(e => e.kind === 'event');

@@ -1,7 +1,8 @@
 import * as ts from 'typescript/ast';
 import { API } from 'typescript/sync';
 import type { ReadEvidence, ShopEvent } from './evidence.ts';
-import { Requests } from './requests.ts';
+import { Routes } from './routes.ts';
+import { binding, Requests } from './requests.ts';
 import type { Report } from './report.ts';
 
 // Parse adjacent citations together. Never fill gaps from the checkout or uncited reads.
@@ -51,13 +52,29 @@ function queryField(value: ts.Expression) {
     && value.expression.name.text === 'query') return value.name.text;
 }
 
-function bindsRoute(node: ts.Node, route: string, handler?: string) {
-  if (ts.isPropertyAssignment(node) && ts.isStringLiteral(node.name)) {
-    return node.name.text === route && (!handler || node.initializer.getText() === handler);
+type Source = Extract<ReadEvidence, { kind: 'source' }>['value'];
+
+function overlaps(file: ts.SourceFile, from: number, node: ts.Node, line?: number) {
+  return !line || (from + file.getLineAndCharacterOfPosition(node.getStart()).line <= line &&
+    from + file.getLineAndCharacterOfPosition(node.end).line >= line);
+}
+
+export function needsCaller({ path, from, lines }: Source, line?: number) {
+  using parser = new API();
+  using source = parser.createSourceFile(path, lines.join('\n'));
+  const variables = new Map<string, ts.Expression>();
+  let caller = false;
+  function visit(node: ts.Node) {
+    if (ts.isVariableDeclaration(node) && node.initializer) variables.set(node.name.getText(), node.initializer);
+    if (ts.isThrowStatement(node) && overlaps(source.sourceFile, from, node, line)) {
+      const guard = guardedInput(node);
+      const input = guard && ts.isIdentifier(guard) ? variables.get(guard.text) : guard;
+      if (input && queryField(input)) caller = true;
+    }
+    node.forEachChild(visit);
   }
-  if (!ts.isCallExpression(node)) return false;
-  const [path, ...args] = node.arguments;
-  return path && ts.isStringLiteral(path) && path.text === route && args.some(arg => !handler || arg.getText() === handler);
+  visit(source.sourceFile);
+  return caller;
 }
 
 export function diagnosisGap(report: Report, evidence: ReadEvidence[], event: ShopEvent) {
@@ -74,7 +91,9 @@ export function diagnosisGap(report: Report, evidence: ReadEvidence[], event: Sh
   let operation = false;
   let guard: ts.Expression | undefined;
   let receiver: ts.PropertyAccessExpression | undefined;
-  let routeBound = false;
+  const routes = new Routes();
+  let handlerPath = '';
+  let owner: ts.FunctionDeclaration | undefined;
   using parser = new API();
   using sources = new DisposableStack();
   for (const { path, from, lines } of excerpts(report, evidence)) {
@@ -88,14 +107,19 @@ export function diagnosisGap(report: Report, evidence: ReadEvidence[], event: Sh
           properties.add(`${owner.name.text}.${node.name.getText()}`);
         }
       }
-      if (bindsRoute(node, event.tags.route, frame?.function)) routeBound = true;
+      routes.record(path, node, event.tags.route);
       if (handler) {
         if (ts.isVariableDeclaration(node) && node.initializer) variables.set(node.name.getText(), node.initializer);
         if (ts.isParameterDeclaration(node) && node.type) parameters.set(node.name.getText(), node.type.getText());
         const line = frame?.lineno;
-        if (!line || (from + file.getLineAndCharacterOfPosition(node.getStart()).line <= line &&
-          from + file.getLineAndCharacterOfPosition(node.end).line >= line)) {
-          if (ts.isThrowStatement(node)) guard = guardedInput(node);
+        if (overlaps(file, from, node, line)) {
+          if (ts.isThrowStatement(node)) {
+            guard = guardedInput(node);
+            handlerPath = path;
+            for (let parent = node.parent; parent; parent = parent.parent) {
+              if (ts.isFunctionDeclaration(parent)) { owner = parent; break; }
+            }
+          }
           if (ts.isCallExpression(node) || ts.isPropertyAccessExpression(node)) operation = true;
           if (ts.isCallExpression(node) && ts.isPropertyAccessExpression(node.expression)
             && ts.isPropertyAccessExpression(node.expression.expression)) receiver = node.expression.expression;
@@ -109,7 +133,10 @@ export function diagnosisGap(report: Report, evidence: ReadEvidence[], event: Sh
     const input = ts.isIdentifier(guard) ? variables.get(guard.text) : guard;
     if (!input) return 'Cite the input read and the condition that causes the failure.';
     const field = queryField(input);
-    if (field && (!routeBound || !requests.omits(event.tags.route, field))) {
+    const parameter = input.getText().split('.')[0];
+    const index = owner?.parameters.findIndex(p => p.name.getText() === parameter) ?? -1;
+    const name = owner?.name?.text ?? frame?.function;
+    if (field && (!name || !routes.passes(binding(handlerPath, name), index) || !requests.omits(event.tags.route, field))) {
       return 'Trace the missing input. Cite the caller, imports, URL construction and route binding as facts.';
     }
   } else if (!operation) {
