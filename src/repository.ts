@@ -15,7 +15,11 @@ export function snapshot(repo: z.infer<typeof repositorySchema>, release: string
   const root = mkdtempSync(join(tmpdir(), 'incident-'));
   const git = (...args: string[]) => execFileSync('git', args, {
     cwd: root, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], timeout: 15000,
-    env: { PATH: process.env.PATH, GIT_CONFIG_NOSYSTEM: '1', GIT_TERMINAL_PROMPT: '0' },
+    env: {
+      PATH: process.env.PATH, GIT_CONFIG_NOSYSTEM: '1', GIT_TERMINAL_PROMPT: '0',
+      // A repeated files snapshot must identify the same base after a restart.
+      GIT_AUTHOR_DATE: '2000-01-01T00:00:00Z', GIT_COMMITTER_DATE: '2000-01-01T00:00:00Z',
+    },
   }).trim();
   try {
     if (repo.files) {

@@ -1,7 +1,7 @@
-import { mkdirSync, writeFileSync } from 'node:fs';
 import { OpenAIChatCompletionsModel } from '@openai/agents';
 import OpenAI from 'openai';
-import { InputError, liveInput } from './live-input.ts';
+import { InputError, saveReport } from './state.ts';
+import { liveInput } from './live-input.ts';
 import { publishIssue } from './github.ts';
 import { investigate } from './investigate.ts';
 
@@ -30,18 +30,17 @@ async function main() {
     origin, name, ok: result.ok, evidence: result.ok ? result.evidence.map(e => e.id) : [],
     error: !result.ok ? result.error : undefined,
   }));
+  const stop = input.dryRun && run.stop === 'INVESTIGATED' ? 'DRY_RUN' : run.stop;
   const record = {
-    phase: 'investigate', baseSha: event.release, model, mode: run.mode, stop: run.stop, release: event.release, eventId,
+    phase: 'investigate', baseSha: event.release, model, mode: run.mode, stop, release: event.release, eventId,
     incidentKey: run.incidentKey, turns: run.turns, calls: run.calls, validationErrors: run.validationErrors,
     trace, report: run.report, publication: 'publication' in run ? run.publication : undefined,
   };
-  const output = `reports/${eventId}-${Date.now()}.json`;
-  mkdirSync('reports', { recursive: true, mode: 0o700 });
-  writeFileSync(output, JSON.stringify(record, null, 2) + '\n', { mode: 0o600 });
-  console.log(run.mode, run.stop, run.turns, 'model calls,', run.calls, 'tool calls.', output);
+  const output = saveReport(record);
+  console.log(run.mode, stop, run.turns, 'model calls,', run.calls, 'tool calls.', output);
   if (record.publication) {
     console.log(record.publication);
-    if ('saveState' in input) input.saveState(record.publication);
+    if ('saveState' in input) input.saveState?.(record.publication);
   } else if (run.stop !== 'INVESTIGATED') process.exitCode = 1;
 }
 

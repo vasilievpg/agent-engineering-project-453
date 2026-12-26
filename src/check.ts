@@ -1,10 +1,11 @@
 import { config } from './limits.ts';
 import { z } from 'zod';
-import { readTool, sha256 } from './evidence.ts';
+import { incidentKey, readTool, sha256 } from './evidence.ts';
 import { allowedRepository, ensureIssue } from './github.ts';
 import { eventSchema, ingest } from './ingest.ts';
 import { investigate } from './investigate.ts';
 import { issueRequest, validate, type IssueRequest } from './report.ts';
+import { InputError, prepareState, saveReport } from './state.ts';
 import { repositorySchema, snapshot } from './repository.ts';
 
 const call = z.object({ id: z.string(), name: z.string(), arguments: z.record(z.string(), z.unknown()) });
@@ -13,8 +14,11 @@ const model = z.object({ provider: z.literal('scripted'), replies: z.array(z.obj
 })) });
 const github = z.object({ repository: z.string(), apiBase: z.string().optional() });
 const source = z.object({ event: eventSchema, repository: repositorySchema, config: config.prefault({}) });
-const runInput = source.extend({ model, phase: z.string().optional(), github: github.optional(), dryRun: z.boolean().optional() });
-const publication = z.object({
+const runInput = source.extend({
+  model, phase: z.string().optional(), github: github.optional(),
+  statePath: z.string().min(1).optional(), dryRun: z.boolean().optional(),
+});
+const publicationInput = z.object({
   report: z.unknown(), incidentKey: z.string().min(1), github,
   evidence: z.array(z.object({ id: z.string(), kind: z.enum(['event', 'source']), value: z.unknown() })),
 });
@@ -41,7 +45,7 @@ export async function check(body: Record<string, unknown>) {
     return ingest(input.events, input.filters);
   }
   if (operation === 'publish_issue') {
-    const input = publication.parse(body);
+    const input = publicationInput.parse(body);
     const send = simulator(input.github);
     if (!send) return { error: 'GITHUB_TARGET_DENIED' };
     const report = validate(JSON.stringify(input.report), input.incidentKey, input.evidence);
@@ -67,14 +71,33 @@ export async function check(body: Record<string, unknown>) {
   const destination = operation === 'run' && !input.dryRun ? input.github : undefined;
   const send = destination && simulator(destination);
   if (destination && !send) return { stop: 'GITHUB_TARGET_DENIED' };
+  let saveState;
+  if (operation === 'run' && input.statePath && !input.dryRun) {
+    try {
+      saveState = prepareState(input.statePath, {
+        repository: input.github?.repository ?? input.repository.url ?? 'files',
+        incidentKey: incidentKey(event), release: event.release, baseSha: shop.baseSha,
+      });
+    } catch (error) {
+      if (error instanceof InputError) return { stop: error.message };
+      throw error;
+    }
+  }
   const stage = await investigate({ event, files: shop.files, replies: model.replies, config, github: Boolean(send) },
     send ?? (async () => { throw new Error('Publication disabled'); }));
-  const { stop, ...result } = stage;
-  const investigation = { ...result, stop: stage.report ? 'COMPLETE' : stop };
+  const { stop: outcome, ...result } = stage;
+  const investigation = { ...result, stop: stage.report ? 'COMPLETE' : outcome };
   if (operation === 'investigate') return investigation;
+  const publication = 'publication' in stage ? stage.publication : undefined;
+  if (publication) saveState?.(publication);
+  const stop = input.dryRun && outcome === 'INVESTIGATED' ? 'DRY_RUN' : outcome;
+  const reportPath = stop === 'DRY_RUN' ? saveReport({
+    phase: input.phase, stop, incidentKey: stage.incidentKey, release: event.release,
+    baseSha: shop.baseSha, report: stage.report,
+  }) : undefined;
   return {
     mode: 'mock', model: model.provider, incidentKey: stage.incidentKey, baseSha: shop.baseSha,
-    stop, investigation, publication: 'publication' in stage ? stage.publication : undefined,
+    stop, investigation, publication, reportPath,
     durationMs: Date.now() - start, configHash: sha256(JSON.stringify(config)), inputHash: sha256(JSON.stringify(input)), toolsHash: stage.toolsHash,
   };
 }

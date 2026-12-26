@@ -1,8 +1,9 @@
 import { execFileSync } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, realpathSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { z } from 'zod';
+import { InputError, prepareState } from './state.ts';
 import { incidentKey } from './evidence.ts';
 import { githubTarget } from './github.ts';
 import { config } from './limits.ts';
@@ -39,8 +40,6 @@ function shopIdentity(url: string) {
   return url.startsWith('https://') ? url.replace(/\.git$/, '') : realpathSync(url);
 }
 
-export class InputError extends Error {}
-
 export function liveInput([first, second, flag, publish, ...extra]: string[]) {
   if (!first || !second || extra.length || (flag !== undefined && (flag !== '--publish' || !publish))) {
     throw new InputError('Use SHOP EVENT_ID or --input FILE, optionally followed by --publish OWNER/NAME.');
@@ -48,7 +47,7 @@ export function liveInput([first, second, flag, publish, ...extra]: string[]) {
   if (first !== '--input') {
     const { event, files } = loadShop(first, second);
     return {
-      event, files, target: publish ? githubTarget(first, publish, event.release) : undefined,
+      event, files, dryRun: false, target: publish ? githubTarget(first, publish, event.release) : undefined,
       config: config.parse({ maxModelCalls: 9, maxTurns: 9, maxToolCalls: 12, timeoutMs: 90000 }),
       model: process.env.MODEL_ID ?? 'openai/gpt-4.1-mini', baseURL: openRouter, apiKey: process.env.OPENROUTER_API_KEY,
     };
@@ -58,25 +57,15 @@ export function liveInput([first, second, flag, publish, ...extra]: string[]) {
   if (repository.ref !== event.release) throw new InputError('SOURCE_REF_MISMATCH');
   if (publish && (dryRun || publish !== input.github?.repository)) throw new InputError('GITHUB_TARGET_DENIED');
   const source = sources(repository.url, event.release, publish);
-  const identity = { repository: input.github?.repository ?? shopIdentity(repository.url), incidentKey: incidentKey(event), release: event.release };
-  if (statePath && !dryRun) {
-    mkdirSync('var', { recursive: true, mode: 0o700 });
-    if (realpathSync('var') !== resolve('var') || resolve(second) === resolve(statePath)) throw new InputError('Unsafe state path');
-    if (existsSync(statePath)) {
-      const previous = JSON.parse(readFileSync(statePath, 'utf8'));
-      if (Object.entries(identity).some(([key, value]) => previous[key] !== value)) throw new InputError('STATE_INPUT_MISMATCH');
-    }
-  }
+  if (statePath && !dryRun && resolve(second) === resolve(statePath)) throw new InputError('Unsafe state path');
+  const saveState = statePath && !dryRun ? prepareState(statePath, {
+    repository: input.github?.repository ?? shopIdentity(repository.url),
+    incidentKey: incidentKey(event), release: event.release, baseSha: event.release,
+  }) : undefined;
   return {
     event, ...source, config: input.config, model: model.id,
     baseURL: model.provider === 'openai' ? 'https://api.openai.com/v1' : model.baseUrl,
     apiKey: model.provider === 'openai' ? process.env.OPENAI_API_KEY : process.env.OPENROUTER_API_KEY ?? process.env.MODEL_API_KEY,
-    saveState(publication: { issueNumber: number; issueUrl?: string }) {
-      if (!statePath || dryRun) return;
-      const state = { ...identity, baseSha: event.release, phase: input.phase, updatedAt: new Date().toISOString(), publication };
-      const temp = `${statePath}.${process.pid}.tmp`;
-      writeFileSync(temp, JSON.stringify(state, null, 2) + '\n', { flag: 'wx', mode: 0o600 });
-      renameSync(temp, statePath);
-    },
+    dryRun, saveState,
   };
 }
