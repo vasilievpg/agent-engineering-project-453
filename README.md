@@ -50,6 +50,8 @@ The adapter supports `ingest`, read-only `tools`, `investigate`, `publish_issue`
 
 - Send `repository.files` for an isolated Git snapshot. For a clone, set `SHOP_URL` before you start the server. Use the same absolute path or URL in `repository.url` and the event release in `repository.ref`.
 - To simulate publication, set `github.apiBase` to the local Hexlet simulator, for example `http://127.0.0.1:8090`. For another simulator address, set `MOCK_GITHUB_URL` on the server to that exact base URL. Never supply a token to the simulator.
+- To resume an investigation, set `input.statePath` to `var/incident-state.json`. The adapter accepts JSON files under `var/` or the system temporary directory. The path belongs to the server, not the HTTP client. Keep the directory across restarts. Use a separate file for each repository, incident and shop revision.
+- To check the report without publishing, set `input.dryRun` to `true`. A successful run returns `DRY_RUN` and `reportPath` under `reports/`. It leaves publication state untouched.
 
 ## Run in Docker
 
@@ -112,6 +114,8 @@ Run **one** of these commands. Both call the live model. The first saves a repor
 npm run investigate -- --input var/run-input.json
 npm run investigate -- --input var/run-input.json --publish OWNER/NAME
 ```
+
+For a dry run, set `dryRun` to `true` and omit `--publish`. The CLI still calls the configured model and saves a local report.
 
 After GitHub confirms the issue, the CLI saves its number and URL in `statePath` if set. Use a separate file such as `var/incident-state.json` for each incident and release. A different repository, incident key or release returns `STATE_INPUT_MISMATCH` before the model runs.
 

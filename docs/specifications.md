@@ -2,7 +2,7 @@
 
 Use Node.js 26. Run `make setup` once, then `make test` from the repository root. Run `make typecheck` to check the TypeScript interfaces separately.
 
-Each test name starts with a requirement ID from `behavior.md`. The `covers` step rejects unknown IDs. The `given` step builds a fresh example. The `when` step runs the investigation once. The `then` step checks the returned status, the tool log or the recorded publication requests.
+Each test name starts with a requirement ID from `behavior.md`. The `covers` step rejects unknown IDs. The `given` step builds a fresh example. The `when` step runs the example, including any repeated requests. The `then` step checks the returned status, the tool log or the recorded publication requests.
 
 ## What the examples prove
 
@@ -12,7 +12,13 @@ In INV-03, the model cites a different file from the one it read. In INV-04, the
 
 `diagnosis.spec.ts` replays proposals through the same investigation. One proposal cites a real line next to the URL builder. Another cites code for a different route. The model has a chance to correct each proposal within the original limits. Accepting the first proposal loses the decisive line or sends an unsupported diagnosis to the local publisher. A separate INV-03 example changes the contents behind a reference without changing its path or range.
 
-These two suites use `mode=mock`. A local function records publication requests. No credentials are needed. The scripts supply the reads and the proposals. They test what the workflow accepts, not whether a model can discover the cause. The one-line INV-01 and INV-02 examples check delivery only. No example proves that GitHub accepted an issue or that the HTTP adapter passes the course checks.
+These two suites use `mode=mock`. A local function records publication requests. No credentials are needed. The scripts supply the reads and the proposals. They test what the workflow accepts, not whether a model can discover the cause. The one-line INV-01 and INV-02 examples check delivery only. These examples do not exercise the HTTP adapter.
+
+## Check issue recovery over HTTP
+
+Run `node --test specs/publication.spec.ts` for PUB-01 through PUB-06. Each example starts the adapter in a separate process and a GitHub substitute on loopback. The adapter receives scripted replies and synthetic credentials only. The substitute records request methods and rejects the example if credentials reach it. No example contacts GitHub or a model provider.
+
+The restart example keeps the substitute and state directory alive. The lost response examples store the issue first, then close the connection or return 502. A second POST fails the check even if the workflow returns the right link. The state examples inspect the JSON on disk. The dry run example checks both a missing file and an existing one. These checks do not certify the hosted course environment.
 
 ## Check discovery without API calls
 
