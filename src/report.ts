@@ -14,6 +14,17 @@ export function liveReport(key: string) {
   return schema.extend({ incidentKey: z.literal(key), decision });
 }
 
+// Build the provider schema after each tool round. The Runner still parses the original
+// report type so an out-of-set reference reaches validation and can be corrected.
+export function proposalSchema(key: string, refs: string[]) {
+  const cited = fact.extend({ claim: z.string().min(1), refs: z.array(z.enum(refs)).min(1) });
+  const proposal = liveReport(key).extend({
+    facts: z.array(cited).min(1),
+    hypotheses: z.array(cited.extend({ check: z.string().min(1) })),
+  });
+  return z.toJSONSchema(proposal, { target: 'draft-7' });
+}
+
 export type Report = z.infer<typeof schema>;
 
 export function validate(text: string, key: string, evidence: Evidence[], references?: ReadonlyMap<string, string>) {
