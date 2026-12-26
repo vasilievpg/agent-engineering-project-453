@@ -3,11 +3,12 @@ import OpenAI from 'openai';
 import { InputError, saveReport } from './state.ts';
 import { liveInput } from './live-input.ts';
 import { publishIssue } from './github.ts';
+import { reproduce } from './reproduce.ts';
 import { investigate } from './investigate.ts';
 
 async function main() {
   const input = liveInput(process.argv.slice(2));
-  const { event, files, target, model, config, apiKey, baseURL } = input;
+  const { event, model, config, apiKey, baseURL } = input;
   const eventId = event.event_id;
   if (!apiKey) throw new InputError('Set the API key for the selected provider.');
   const client = new OpenAI({
@@ -15,6 +16,14 @@ async function main() {
     logLevel: 'off', fetch: (url, init) => fetch(url, { ...init, redirect: 'error' }),
   });
   const live = new OpenAIChatCompletionsModel(client, model);
+  if (input.reproduction) {
+    const result = await reproduce({ event, config, repository: input.reproduction, live });
+    const path = saveReport({ ...result, model, release: event.release, eventId });
+    console.log(result.mode, result.stop, path);
+    if (result.stop !== 'REGRESSION_REPRODUCED') process.exitCode = 1;
+    return;
+  }
+  const { files, target } = input;
   const run = await investigate({
     event, files, live, github: target ?? false,
     config,

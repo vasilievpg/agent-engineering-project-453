@@ -1,6 +1,6 @@
-# Investigation requirements
+# Incident agent requirements
 
-These rules apply to `phase=investigate`. See `contracts.md`, sections `Общие форматы`, `Коды` and `tools и investigate`. The diagnosis rules below describe the quality of the investigation. They do not change the wire format or the order of report validation errors.
+INV and PUB rules apply to `phase=investigate`. See `contracts.md`, sections `Общие форматы`, `Коды` and `tools и investigate`. The diagnosis rules below describe the quality of the investigation. They do not change the wire format or the order of report validation errors.
 
 ## INV-01
 
@@ -51,3 +51,59 @@ With `dryRun: true`, a successful investigation saves the validated report local
 ## PUB-06
 
 If the local state file is missing but GitHub still has the issue, the workflow restores the number and URL from GitHub without creating another issue. See `contracts.md`, sections `publish_issue` and `Этапы workflow и состояние`.
+
+## REG-01
+
+For local reproduction, the workflow uses a separate Git copy at the event revision. For a file bundle it records the new base commit separately. It stops before model changes if the original tests fail. See `contracts.md`, sections `Общие форматы` and `run`.
+
+## REG-02
+
+Only the editing stage can write application files. Accept complete files up to 128000 UTF-8 bytes under `src`, `public` and new tests under `tests`. Reject protected paths, invalid links and arbitrary commands. The check tool runs tests before lint and stops at the first failure. See `contracts.md`, section `tools и investigate`.
+
+## REG-03
+
+The agent chooses a new regression test from the incident and source evidence. For search, the workflow confirms that the request uses the actual client URL builder. Importing it or sending a hand-built URL does not count. The search must match at least one catalog item. The test must distinguish the expected products from missing or incorrect results, not just check the status or iterate over an empty list. The same test must pass on a corrected control fixture. See `contracts.md`, section `Проверка поведения`.
+
+## REG-04
+
+The workflow runs only the new tests on the base. It records a completed failed assertion, exit failure, counts and output from the Vitest JSON file. For search, only an assertion about the returned products can confirm the defect. See `contracts.md`, section `Регрессионный тест на исходной версии`.
+
+## REG-05
+
+A passing test, failed import, runtime suite error, missing report or interrupted process cannot confirm reproduction. Without a new test the workflow stops before running the regression check. If the test is missing or fails the search evidence checks, the author receives the reason and one opportunity to correct it within the original limits. A second failure stops the workflow without confirming reproduction. See `contracts.md`, section `Коды`.
+
+## REG-06
+
+Even if the agent proposed code first, the workflow checks the new test against the original `src` and `public`. It restores the candidate after success or failure. See `contracts.md`, section `Регрессионный тест на исходной версии`.
+
+## REG-07
+
+The workflow runs shop commands without provider or GitHub credentials. It stops the process group on cancellation or timeout within the stage budget. See `contracts.md`, sections `Общие форматы` and `Зависимости приложения`.
+
+## REG-08
+
+The workflow leaves the original checkout and running shop alone. It preserves existing tests, Git service files, CI and `src/telemetry.ts`. Local reproduction neither publishes nor claims a verified repair. See `contracts.md`, sections `tools и investigate` and `run`.
+
+## REG-09
+
+Before Vitest imports a new test, the workflow starts the original shop in the isolated copy with empty data and waits for readiness. The test receives the actual loopback origin. The same test must work on different ports without starting a server itself. See `contracts.md`, sections `Проверка поведения` and `Регрессионный тест на исходной версии`.
+
+## REG-10
+
+If the shop cannot start, misses the readiness deadline or stops responding, the workflow reports infrastructure failure instead of confirming the incident or blaming the client. Only the original behavior assertion counts under REG-04. See `contracts.md`, section `Коды`.
+
+## REG-11
+
+On success, rejection, timeout or interruption the workflow stops the temporary server and its children, removes its data and restores the candidate. The server inherits the limits and isolation of REG-07 and REG-08. See `contracts.md`, sections `Общие форматы` and `Зависимости приложения`.
+
+## REG-12
+
+Before the author writes a search test, the workflow confirms the available HTTP transport, installed dependencies, client exports and catalog against the isolated base revision. It identifies how to reach the temporary server during the test. Renaming a builder or changing the catalog changes the observed facts, not the instructions. See `contracts.md`, sections `Проверка поведения` and `Зависимости приложения`.
+
+## REG-13
+
+The author receives capabilities, not a chosen product, query, expected result or test. The model selects the input and expectation and writes the new test. The workflow checks the actual request and assertion under REG-03 and REG-04. See `contracts.md`, section `Регрессионный тест на исходной версии`.
+
+## REG-14
+
+After a validated investigation, the author can submit a new test without restating the diagnosis. The workflow retains only facts verified for this event, incident and exact base revision. It never accepts a conflicting report or treats a successful write as proof. It runs the submitted test against the original shop and requires the product assertion in REG-04. See `contracts.md`, sections `tools и investigate` and `Регрессионный тест на исходной версии`.

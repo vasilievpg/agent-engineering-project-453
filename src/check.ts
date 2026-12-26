@@ -1,12 +1,14 @@
 import { config } from './limits.ts';
 import { z } from 'zod';
-import { incidentKey, readTool, sha256 } from './evidence.ts';
+import { incidentKey, sha256, type ReadResult } from './evidence.ts';
 import { allowedRepository, ensureIssue } from './github.ts';
 import { eventSchema, ingest } from './ingest.ts';
 import { investigate } from './investigate.ts';
 import { issueRequest, validate, type IssueRequest } from './report.ts';
 import { InputError, prepareState, saveReport } from './state.ts';
-import { repositorySchema, snapshot } from './repository.ts';
+import { reproduce } from './reproduce.ts';
+import { workspace } from './workspace.ts';
+import { openShop, repositorySchema, snapshot } from './repository.ts';
 
 const call = z.object({ id: z.string(), name: z.string(), arguments: z.record(z.string(), z.unknown()) });
 const model = z.object({ provider: z.literal('scripted'), replies: z.array(z.object({
@@ -55,16 +57,23 @@ export async function check(body: Record<string, unknown>) {
   }
   if (operation === 'tools') {
     const input = source.extend({ calls: z.array(call) }).parse(body);
-    const shop = snapshot(input.repository, input.event.release);
-    if (!shop.files) return { error: shop.error };
     if (input.calls.length > input.config.maxToolCalls) return { error: 'TOOL_BUDGET' };
-    const results = input.calls.map(({ name, arguments: args }) => readTool(input.event, shop.files, name, args, input.config.outputBytes));
-    return { results, baseSha: shop.baseSha, changedFiles: {} };
+    const deadline = performance.now() + input.config.timeoutMs;
+    using copy = openShop(input.repository, input.event.release);
+    if (!copy.files) return { error: copy.error };
+    const shop = workspace(copy, input.event, input.config.outputBytes);
+    const results: ReadResult[] = [];
+    for (const { name, arguments: args } of input.calls) results.push(await shop.execute(name, args, deadline));
+    if (!shop.intact()) return { error: 'PROTECTED_CHANGE' };
+    return { results, baseSha: copy.baseSha, changedFiles: shop.changes() };
   }
   if (operation !== 'investigate' && operation !== 'run') return { error: 'UNKNOWN_OPERATION' };
   const start = Date.now();
   const input = runInput.parse(operation === 'run' ? body.input : body);
   const { event, model, config } = input;
+  if (operation === 'run' && (input.phase ?? 'repair') === 'repair') {
+    return reproduce({ repository: input.repository, config, event, replies: model.replies });
+  }
   const shop = snapshot(input.repository, event.release);
   if (!shop.files) return operation === 'run' && shop.error === 'SOURCE_REF_MISMATCH' ? { stop: shop.error } : { error: shop.error };
   if (operation === 'run' && input.phase !== 'investigate') return { error: 'UNSUPPORTED_PHASE' };

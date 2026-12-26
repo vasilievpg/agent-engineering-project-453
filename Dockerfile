@@ -1,10 +1,10 @@
 FROM node:26-bookworm
 RUN npm install -g pnpm@12.11.2 && mkdir /app /opt/incident-pnpm-store && chown node:node /app /opt/incident-pnpm-store
 USER node
-ENV APP_PNPM_STORE=/opt/incident-pnpm-store
+ENV APP_PNPM_STORE=/opt/incident-pnpm-store APP_PNPM_CACHE=/app/.cache
 WORKDIR /app
 COPY --chown=node:node shop-deps/ shop-deps/
-RUN cd shop-deps && pnpm install --frozen-lockfile --ignore-scripts --store-dir "$APP_PNPM_STORE" && rm -rf node_modules
+RUN cd shop-deps && XDG_CACHE_HOME="$APP_PNPM_CACHE" pnpm install --frozen-lockfile --ignore-scripts --store-dir "$APP_PNPM_STORE" && rm -rf node_modules
 COPY --chown=node:node Makefile package*.json ./
 RUN make setup
 COPY --chown=node:node . .

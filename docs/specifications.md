@@ -1,4 +1,4 @@
-# Run the investigation scenarios
+# Run the incident scenarios
 
 Use Node.js 26. Run `make setup` once, then `make test` from the repository root. Run `make typecheck` to check the TypeScript interfaces separately.
 
@@ -35,6 +35,22 @@ For a separately authorized model evaluation, call `reviewDiagnosis(example, mod
 - `missing`: The same search symptom remains but the builder is unavailable. Check that the question and next action identify the missing information. Do not accept the history request as evidence of what the form sent.
 
 Compare the same inputs, model and limits before and after a change. Record the decision, calls, turns and any unsupported claim for each attempt. The shared assertions check the stop, the budget counters and the lines cited by facts. They do not prove that the words follow from those lines. Review each claim against its own references.
+
+## Check local reproduction
+
+`regression.spec.ts` uses a scripted SDK provider, two separate Git copies and real Vitest runs. The provider proposes code before a new test. The test requests a product through the client URL and compares the returned IDs. It fails on the original code and passes unchanged on the corrected fixture. Other cases check protected paths, failed imports, process limits and rejected outcomes. Scripts do not prove that a live model can write the test.
+
+The search cases also reject hand-built requests, an unused import, a missing catalog match and assertions that check only status, length or individual elements. The author can correct a rejected proposal once. Another rejection stops the workflow even if a later scripted answer would work.
+
+Only the unmodified Vitest run on the original shop can prove the failure. Separate diagnostic runs follow the client URL to the real HTTP request and read the catalog from the same server. They vary the response seen by the test. The test must pass with the matches and fail at the original assertion with empty and unrelated results. These controls can reject a test, never confirm the defect by themselves. This check covers the course shop's exported URL builders and `fetch`. If the workflow cannot follow the request, it does not accept the test.
+
+REG-09 through REG-11 check a delayed readiness response before import, two assigned loopback ports, startup failure, lost service and timeouts. The fixture records process IDs, data directories and credential variable names, not values. The checks inspect cleanup and candidate restoration even after rejection.
+
+REG-12 and REG-13 inspect the first author request through a local SDK substitute. The shop serves its catalog and the workflow checks exports in the isolated copy. One example changes the module, function name and products without changing instructions. The other supplies the same observations to two authors that select different inputs. Both tests must reach a real failing assertion. Neither example measures a live model's choices.
+
+REG-14 runs the SDK with a local author that chooses a catalog entry and submits a client test. If asked to repeat the investigation, it omits the event reference. The example requires exactly one author call, the verified facts from the same investigation and a real product assertion failure. It does not accept an invalid report or use the write result as proof.
+
+For an independent search control after an authorized live run, use `node specs/control.ts SHOP REPORT`. Give it the same local shop path and the saved reproduction report. It checks the original assertion evidence and runs the exact saved test on a fresh copy with a fixture-only parameter change. It does not call a model or edit the original checkout.
 
 ## Read the requirements report
 

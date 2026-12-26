@@ -49,7 +49,7 @@ export function readFile(files: Record<string, string>, { path, from = 1, to = 8
 }
 
 // Refuse the whole file, including ranges outside a recognizable credential.
-function containsCredential(content: string) {
+export function containsCredential(content: string) {
   return /-----BEGIN [A-Z ]*PRIVATE KEY-----|\b(?:github_pat_|gh[pousr]_|sk-(?:proj-)?)[\w-]{16,}/.test(content)
     || /(?:authorization|api[_-]?key|access[_-]?token|password|client[_-]?secret)["']?\s*[:=]\s*["'][^"'\r\n]+["']/i.test(content);
 }

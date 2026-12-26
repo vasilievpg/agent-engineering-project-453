@@ -4,11 +4,11 @@
 
 This Hexlet project aims to help an on-call engineer trace a shop error to its cause. A reviewer should be able to check the proposed repair before merging it.
 
-**Status:** Investigate one shop event with OpenRouter and publish a GitHub issue. You can also run the scripted scenarios offline. The agent cannot repair the shop yet.
+**Status:** Investigate one shop event with OpenRouter and publish a GitHub issue. You can also run the scripted scenarios offline. Local reproduction can now save a failing regression test. It stops before repair or publication.
 
 ## Run the executable specifications
 
-Use Node.js 26 and npm. No API key is required.
+Use Node.js 26, npm, Git, make and pnpm 12.11.2 on Linux. No API key is required. The first shop install populates `var/pnpm-store` and `var/pnpm-cache`. For offline runs, use the prefilled image or set `APP_PNPM_STORE` and `APP_PNPM_CACHE` to the prepared store and cache directories.
 
 ```sh
 make setup
@@ -46,7 +46,7 @@ JS
 
 Expect three incidents and no rejected lines. The default address is `0.0.0.0:8080`. `POST /check` accepts up to 4 MiB. See `contracts.md` for the request formats.
 
-The adapter supports `ingest`, read-only `tools`, `investigate`, `publish_issue` and `run` with `input.phase=investigate`. It uses `model.provider=scripted`. Use the CLI below for a live model or real GitHub. Repair, PRs and CI status checks are not implemented.
+The adapter supports `ingest`, `tools`, `investigate`, `publish_issue` and `run`. Only the separate editing copy permits writes and checks. `input.phase=investigate` stays read-only for shop files. It uses `model.provider=scripted`. Use the CLI below for a live model or real GitHub. Repair, PRs and CI status checks are not implemented.
 
 - Send `repository.files` for an isolated Git snapshot. For a clone, set `SHOP_URL` before you start the server. Use the same absolute path or URL in `repository.url` and the event release in `repository.ref`.
 - To simulate publication, set `github.apiBase` to the local Hexlet simulator, for example `http://127.0.0.1:8090`. For another simulator address, set `MOCK_GITHUB_URL` on the server to that exact base URL. Never supply a token to the simulator.
@@ -118,6 +118,18 @@ npm run investigate -- --input var/run-input.json --publish OWNER/NAME
 For a dry run, set `dryRun` to `true` and omit `--publish`. The CLI still calls the configured model and saves a local report.
 
 After GitHub confirms the issue, the CLI saves its number and URL in `statePath` if set. Use a separate file such as `var/incident-state.json` for each incident and release. A different repository, incident key or release returns `STATE_INPUT_MISMATCH` before the model runs.
+
+## Reproduce a failure locally
+
+Use the JSON input above with `phase: "repair"`, a local Git path and the exact event SHA. Omit `github`, `statePath` and `--publish`. Run `npm run investigate -- --input var/run-input.json`. This calls the live model. The adapter uses the same workflow with scripted replies for `run` with `phase: "repair"` or no phase.
+
+Before test authoring, the workflow checks which declared packages resolve, verifies HTTP access to the catalog and probes exported client builders in an isolated shop process. `capabilities` records the base SHA, available tools and catalog data. It names the origin variable rather than a temporary port. The model chooses the input, expectation and test code.
+
+The workflow starts the base shop with empty data on an assigned loopback port. It checks the release and run ID at `/health` before importing the test. The test receives the origin through `process.env.SHOP_BASE_URL` and does not own the server. `APPLICATION_UNAVAILABLE` means the workflow could not confirm service readiness or availability. This is not a regression result. The workflow stops the server and removes its data after the check.
+
+Read `regression` and `changedFiles` in the local report. `REGRESSION_REPRODUCED` means a new test failed on an assertion on the base. Inspect the assertion before accepting the diagnosis. A passing test, failed import or missing report does not count. The workflow does not claim that a candidate works.
+
+Use only the trusted course shop. The workflow checks out a temporary copy and leaves the running shop alone. Investigation is read-only. The editing tool rejects changes outside application sources and new test files. It protects telemetry, Git, CI and original tests. Shop commands receive a small environment without model or GitHub credentials. They run in separate process groups with deadlines. This is not a sandbox: shop code runs with the local user's file and network access. The workflow removes the copy after the run.
 
 ## Explore the project
 

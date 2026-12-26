@@ -12,7 +12,7 @@ import { eventSchema, loadShop, shopFiles } from './shop.ts';
 const openRouter = 'https://openrouter.ai/api/v1';
 const modelId = z.string().min(1).refine(id => id !== 'YOUR_MODEL_ID');
 const schema = z.object({
-  phase: z.literal('investigate'), event: eventSchema,
+  phase: z.enum(['investigate', 'repair']), event: eventSchema,
   repository: z.object({ url: z.string().min(1), ref: z.string() }),
   model: z.discriminatedUnion('provider', [
     z.object({ provider: z.literal('openai'), id: modelId }),
@@ -56,6 +56,15 @@ export function liveInput([first, second, flag, publish, ...extra]: string[]) {
   const { event, repository, model, statePath, dryRun } = input;
   if (repository.ref !== event.release) throw new InputError('SOURCE_REF_MISMATCH');
   if (publish && (dryRun || publish !== input.github?.repository)) throw new InputError('GITHUB_TARGET_DENIED');
+  if (input.phase === 'repair') {
+    if (publish || input.github || statePath || repository.url.includes('://')) throw new InputError('Use a local shop without publication.');
+    return {
+      reproduction: { url: realpathSync(repository.url), ref: repository.ref },
+      event, config: input.config, model: model.id, dryRun,
+      baseURL: model.provider === 'openai' ? 'https://api.openai.com/v1' : model.baseUrl,
+      apiKey: model.provider === 'openai' ? process.env.OPENAI_API_KEY : process.env.OPENROUTER_API_KEY ?? process.env.MODEL_API_KEY,
+    };
+  }
   const source = sources(repository.url, event.release, publish);
   if (statePath && !dryRun && resolve(second) === resolve(statePath)) throw new InputError('Unsafe state path');
   const saveState = statePath && !dryRun ? prepareState(statePath, {

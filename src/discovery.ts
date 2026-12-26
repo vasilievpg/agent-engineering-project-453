@@ -2,7 +2,7 @@ import { needsCaller } from './diagnosis.ts';
 import type { ReadResult } from './evidence.ts';
 
 // Follow only successful tool results. The model can use the remaining calls for gaps.
-export function discover(read: (name: string, args: Record<string, unknown>) => ReadResult, budget: number) {
+export function discover(read: (name: string, args: Record<string, unknown>) => ReadResult, budget: number, sources: Record<string, string> = {}) {
   let calls = 0;
   const paths = new Map<string, number>();
   function observe(name: string, args = {}) {
@@ -38,6 +38,17 @@ export function discover(read: (name: string, args: Record<string, unknown>) => 
     }
   }
   if (!caller) return;
+  // Use the route as a search term, never as proof. Only a successful bounded
+  // read can supply the import and dispatch lines for the investigation.
+  for (const path of files) {
+    if (calls >= budget) break;
+    if (!path.startsWith('src/') || paths.has(path) || !sources[path]) continue;
+    const line = sources[path].split(/\r?\n/).findIndex(text => text.includes(selected.value.tags.route));
+    if (line < 0) continue;
+    const from = line < 79 ? 1 : Math.max(1, line - 60);
+    observe('read_file', { path, from, to: from + 79 });
+    break;
+  }
   for (const path of files) {
     if (calls >= budget) break;
     if (/^public\/.*\.[cm]?[jt]sx?$/.test(path)) observe('read_file', { path, from: 1, to: 80 });
