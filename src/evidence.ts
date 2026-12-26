@@ -6,7 +6,7 @@ export type ShopEvent = {
   tags: { route: string };
   exception: { values: {
     type: string;
-    stacktrace?: { frames: { in_app?: boolean; filename?: string; function?: string }[] };
+    stacktrace?: { frames: { in_app?: boolean; filename?: string; function?: string; lineno?: number }[] };
   }[] };
 };
 
@@ -23,7 +23,9 @@ export function incidentKey(event: ShopEvent) {
 }
 
 export type Evidence = { kind: 'source' | 'event'; id: string; value: unknown };
-export type ReadResult = { ok: true; data: unknown; evidence: Evidence[] } | { ok: false; error: string; truncated?: boolean; hint?: string };
+export type ReadEvidence = { kind: 'source'; id: string; value: { path: string; from: number; lines: string[] } }
+  | { kind: 'event'; id: string; value: ShopEvent };
+export type ReadResult = { ok: true; data: unknown; evidence: ReadEvidence[] } | { ok: false; error: string; truncated?: boolean; hint?: string };
 
 export function readEvent(event: ShopEvent): ReadResult {
   if (containsCredential(JSON.stringify(event))) return { ok: false, error: 'SENSITIVE_EVENT' };
