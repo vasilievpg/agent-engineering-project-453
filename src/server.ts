@@ -16,7 +16,7 @@ async function handle(request: IncomingMessage) {
     chunks.push(chunk);
   }
   const body = JSON.parse(Buffer.concat(chunks).toString('utf8'));
-  return check(z.record(z.string(), z.unknown()).parse(body));
+  return check(z.record(z.string(), z.unknown()).parse(body), 'repair');
 }
 
 createServer(async (request, response) => {

@@ -40,7 +40,7 @@ function simulator({ repository, apiBase }: z.infer<typeof github>) {
   });
 }
 
-export async function check(body: Record<string, unknown>) {
+export async function check(body: Record<string, unknown>, defaultPhase = 'reproduce') {
   const operation = body.operation;
   if (operation === 'ingest') {
     const input = z.object({ events: z.string(), filters: z.object({ runId: z.string().optional(), release: z.string().optional() }).optional() }).parse(body);
@@ -72,7 +72,7 @@ export async function check(body: Record<string, unknown>) {
   const input = runInput.parse(operation === 'run' ? body.input : body);
   const { event, model, config } = input;
   if (operation === 'run' && (input.phase ?? 'repair') === 'repair') {
-    return reproduce({ repository: input.repository, config, event, replies: model.replies });
+    return reproduce({ repository: input.repository, config, event, replies: model.replies }, (input.phase ?? defaultPhase) === 'repair');
   }
   const shop = snapshot(input.repository, event.release);
   if (!shop.files) return operation === 'run' && shop.error === 'SOURCE_REF_MISMATCH' ? { stop: shop.error } : { error: shop.error };

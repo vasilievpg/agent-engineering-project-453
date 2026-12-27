@@ -20,7 +20,7 @@ async function healthy(origin: string, release: string, runId: string, deadline:
 
 // The shop announces its OS-assigned port. Only its own health response permits test import.
 export async function withShopServer<T>(root: string, release: string, deadline: number,
-  use: (origin: string) => Promise<T>): Promise<T | undefined> {
+  use: (origin: string, runId: string) => Promise<T>): Promise<T | undefined> {
   if (deadline - performance.now() <= 300) return;
   const runId = randomUUID();
   const data = mkdtempSync(join(tmpdir(), 'shop-data-'));
@@ -47,7 +47,7 @@ export async function withShopServer<T>(root: string, release: string, deadline:
     const readyBy = Math.min(deadline - 300, performance.now() + 12000);
     while (!closed && performance.now() < readyBy) {
       if (origin && await healthy(origin, release, runId, readyBy)) {
-        const result = await use(origin);
+        const result = await use(origin, runId);
         if (!closed && await healthy(origin, release, runId, deadline - 150)) return result;
         return;
       }

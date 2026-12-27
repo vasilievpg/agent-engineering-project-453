@@ -7,6 +7,7 @@ import { command } from './command.ts';
 import { containsCredential, readable, readTool, type ReadResult, type ShopEvent } from './evidence.ts';
 import type { openShop } from './repository.ts';
 import { searchCheck } from './search-check.ts';
+import { routes, verify } from './verify.ts';
 import { vitest } from './vitest.ts';
 
 type Copy = Extract<ReturnType<typeof openShop>, { baseSha: string }>;
@@ -72,6 +73,12 @@ export function workspace(copy: Copy, event: ShopEvent, outputBytes: number) {
     let result: ReadResult;
     if (name === 'write_file' && typeof args.path === 'string' && typeof args.content === 'string') {
       result = write(args.path, args.content);
+    } else if (name === 'verify_app' && !Object.keys(args).length) {
+      if (!routes.includes(event.tags.route)) return {ok:false,error:'UNSUPPORTED_ROUTE'};
+      if (!await install(deadline)) return {ok:false,error:'APPLICATION_SETUP_FAILED'};
+      const verified = await verify(root,baseSha,event.tags.route,deadline, {module:'public/api.js',name:'searchUrl'});
+      if (!verified) return {ok:false,error:'APPLICATION_UNAVAILABLE'};
+      return {ok:true,data:verified,evidence:[{kind:'verification' as const,id:`verification:${verified.runId}`,value:verified}]};
     } else if (name === 'run_checks' && !Object.keys(args).length) {
       if (!await install(deadline)) return { ok: false, error: 'APPLICATION_SETUP_FAILED' };
       result = { ok: true, data: await checks(deadline), evidence: [] };
@@ -117,5 +124,15 @@ export function workspace(copy: Copy, event: ShopEvent, outputBytes: number) {
       clearBackup();
     }
   }
-  return { baseSha, execute, install, checks, changes, intact, regression };
+  async function format(deadline: number) {
+    const paths = Object.keys(changes());
+    if (!paths.length) return {passed:false,output:'NO_CHANGE'};
+    const result = await command(root,'pnpm',['exec','oxfmt',...paths],deadline);
+    for (const path of paths) files[path]=readFileSync(join(root,path),'utf8');
+    return {passed:result.code===0 && !result.timedOut,output:result.output};
+  }
+  async function target(paths:string[],deadline:number) {
+    return withShopServer(root,baseSha,deadline,origin=>vitest(root,paths,deadline,origin));
+  }
+  return { baseSha, execute, install, checks, changes, intact, regression, format, target };
 }

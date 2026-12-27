@@ -107,3 +107,19 @@ The author receives capabilities, not a chosen product, query, expected result o
 ## REG-14
 
 After a validated investigation, the author can submit a new test without restating the diagnosis. The workflow retains only facts verified for this event, incident and exact base revision. It never accepts a conflicting report or treats a successful write as proof. It runs the submitted test against the original shop and requires the product assertion in REG-04. See `contracts.md`, sections `tools и investigate` and `Регрессионный тест на исходной версии`.
+
+## FIX-01
+
+Before the first repair proposal the workflow supplies the validated facts and relevant reads for the same event, release and base commit. It shows the executed test, expected and observed behavior, base failure and working control behavior. Renaming a caller or moving a handler must not require a new instruction. The model chooses where to intervene and writes the complete changed files. No incident-specific patch is supplied. See `contracts.md`, sections `Общие форматы` and `run`.
+
+## FIX-02
+
+Record each submitted change before feedback. For every candidate run the current regression test against the original application again. Require the original assertion failure and then a pass with the same test bytes on the candidate. A weakened test, missing test, import failure or unavailable service cannot prove a repair. Run all shop tests and lint in order. See `contracts.md`, sections `Регрессионный тест на исходной версии` and `Проверки кандидата`.
+
+## FIX-03
+
+On clean data independently check all three cases for the affected route and the catalog, cart and coupon controls. Check the actual client request and product identities for search, saved cart contents for cart and totals and order IDs without a coupon for orders. Even a green suite cannot substitute for these checks. Only the exact checked candidate can be accepted locally. See `contracts.md`, section `Проверка поведения`.
+
+## FIX-04
+
+Return the failed stage and bounded observations to the author via SDK tools. A revision uses only the remaining budget. Distinguish the first proposal from subsequent attempts and preserve the reason and log on failure. Only approved application writes and the new test are editable. Original tests, telemetry, Git, CI and independent checks stay protected. Commands belong to the workflow. No publication is permitted. See `contracts.md`, sections `tools и investigate`, `Коды` and `Результат запуска`.

@@ -52,6 +52,10 @@ REG-14 runs the SDK with a local author that chooses a catalog entry and submits
 
 For an independent search control after an authorized live run, use `node specs/control.ts SHOP REPORT`. Give it the same local shop path and the saved reproduction report. It checks the original assertion evidence and runs the exact saved test on a fresh copy with a fixture-only parameter change. It does not call a model or edit the original checkout.
 
+## Check the first repair and its retries
+
+`repair.spec.ts` uses local Git snapshots, scripted provider decisions, real HTTP servers, Vitest and a fixture lint command. The fixtures move the client builder and order handler. Check the first submitted contents separately from the feedback and any second proposal. A change that handles just one product must fail the independent check even after the regression test passes. An always-green replacement cannot supply base evidence. A budget stop must preserve the denied operations. These scenarios test the workflow, not the likelihood of success for a particular model.
+
 ## Read the requirements report
 
 Run `make spec_report` from the repository root. It runs the scenarios once and writes `build/requirements.html`. A failed check still produces the file and a nonzero exit code. The report stays local.

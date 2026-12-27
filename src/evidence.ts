@@ -22,9 +22,10 @@ export function incidentKey(event: ShopEvent) {
   return sha256(JSON.stringify([event.tags.route, exception.type, file, frame?.function]));
 }
 
-export type Evidence = { kind: 'source' | 'event'; id: string; value: unknown };
+export type Evidence = { kind: 'source' | 'event' | 'verification'; id: string; value: unknown };
 export type ReadEvidence = { kind: 'source'; id: string; value: { path: string; from: number; lines: string[] } }
-  | { kind: 'event'; id: string; value: ShopEvent };
+  | { kind: 'event'; id: string; value: ShopEvent }
+  | { kind: 'verification'; id: string; value: import('./verify.ts').Verification };
 export type ReadResult = { ok: true; data: unknown; evidence: ReadEvidence[] } | { ok: false; error: string; truncated?: boolean; hint?: string };
 
 export function readEvent(event: ShopEvent): ReadResult {

@@ -17,10 +17,10 @@ async function main() {
   });
   const live = new OpenAIChatCompletionsModel(client, model);
   if (input.reproduction) {
-    const result = await reproduce({ event, config, repository: input.reproduction, live });
+    const result = await reproduce({ event, config, repository: input.reproduction, live }, true);
     const path = saveReport({ ...result, model, release: event.release, eventId });
     console.log(result.mode, result.stop, path);
-    if (result.stop !== 'REGRESSION_REPRODUCED') process.exitCode = 1;
+    if (result.stop !== 'VERIFIED_LOCAL') process.exitCode = 1;
     return;
   }
   const { files, target } = input;

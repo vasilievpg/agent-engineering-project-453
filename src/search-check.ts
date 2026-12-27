@@ -6,7 +6,7 @@ export const reasons = {
   TEST_RUNTIME_ERROR: 'The test could not run. Check your imports and use the provided shop origin. Keep the actual client request and check the returned product identities.',
   CLIENT_REQUEST_REQUIRED: 'The request did not use the client URL builder. Follow the real caller through to the HTTP request.',
   CATALOG_MATCH_REQUIRED: 'No catalog match was confirmed. Choose a search term from the application data.',
-  PRODUCT_ASSERTION_REQUIRED: 'Verify the identity of the returned products. Distinguish the expected matches from an empty or unrelated list.',
+  PRODUCT_ASSERTION_REQUIRED: 'The first failure did not identify incorrect products. Remove preliminary assertions. Treat a missing collection as empty and check product identities in a single assertion.',
 };
 
 type Control = 'matches' | 'empty' | 'unrelated';
