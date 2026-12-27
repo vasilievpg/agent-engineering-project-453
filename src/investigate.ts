@@ -248,8 +248,26 @@ Use arrays for facts, hypotheses and questions (strings). Use a string for actio
       }
       if (!response.finalOutput || response.finalOutput === 'null') return result('EMPTY_MODEL_REPLY');
       const output = response.finalOutput;
-      const checked = validate(typeof output === 'string' ? output : JSON.stringify(output), key, [...previous, ...evidence], refs);
-      const gap = edit || typeof checked === 'string' ? undefined : diagnosisGap(checked, evidence, event);
+      let checked = validate(typeof output === 'string' ? output : JSON.stringify(output), key, [...previous, ...evidence], refs);
+      let gap = edit || typeof checked === 'string' ? undefined : diagnosisGap(checked, evidence, event);
+      // A caller-only finding requires independent evidence from the server.
+      // Do not change the proposal or invent a link. Read the actual frame and
+      // route, then check the complete chain with the same validator.
+      if (gap && typeof checked !== 'string' && checked.decision !== 'needs_context') {
+        const cited = new Set(checked.facts.flatMap(fact => fact.refs));
+        const sources = evidence.filter(item => item.kind === 'source' && cited.has(item.id));
+        if (sources.some(item => item.kind === 'source' && item.value.lines.some(line => line.includes(event.tags.route))) && sources.every(item => item.kind === 'source' && item.value.path.startsWith('public/'))) {
+          const start = evidence.length;
+          discover((name, args) => record(name, args, 'discovery'), Math.min(8, config.maxToolCalls - trace.length), files);
+          const links = evidence.slice(start).filter(item => item.kind === 'source' && !cited.has(item.id));
+          const facts = links.map(item => ({ claim: 'Workflow cross-check: source inspected for the request path and dispatch.', refs: [item.id] }));
+          const extended = { ...checked, facts: [...checked.facts, ...facts] };
+          if (links.length && !diagnosisGap(extended, evidence, event)) {
+            checked = extended;
+            gap = undefined;
+          }
+        }
+      }
       if (signal.aborted || performance.now() >= deadline) return result('TIME_BUDGET');
       if (typeof checked !== 'string' && !gap) {
         if (edit && checked.decision !== 'needs_context') {

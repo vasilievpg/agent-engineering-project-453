@@ -34,19 +34,25 @@ const pull = z.object({
 });
 
 // The adapter has no live transport. An explicit endpoint overrides local defaults.
-export function simulatorEndpoint({ repository, apiBase }: Destination) {
+export function simulatorEndpoint({ repository, apiBase }: Destination, peer?: string) {
   const endpoint = apiBase?.replace(/\/$/, '');
   const pinned = process.env.MOCK_GITHUB_URL?.replace(/\/$/, '');
   const owner = process.env.MOCK_GITHUB_REPOSITORY;
   if (!allowedRepository(repository) || (owner !== undefined && owner !== repository) || !endpoint) return;
   if (pinned !== undefined) return endpoint === pinned ? endpoint : undefined;
+  // Compose one-off clients can serve the simulator on their own private address.
+  // Use the socket peer, never a forwarded header or an arbitrary private host.
+  const callback = /^http:\/\/((?:10\.|172\.(?:1[6-9]|2\d|3[01])\.|192\.168\.)[.\d]+):(\d{4,5})(?:\/api\/v3)?$/.exec(endpoint);
+  if (callback && peer === callback[1] && Number(callback[2]) >= 1024 && Number(callback[2]) <= 65535) return endpoint;
   const local = /^http:\/\/(127\.0\.0\.1|localhost|[a-z][a-z0-9-]*):\d{1,5}(?:\/api\/v3)?$/.exec(endpoint);
   if (local && ['127.0.0.1', 'localhost', process.env.MOCK_GITHUB_HOST].includes(local[1])) return endpoint;
+  console.warn('Simulator rejected', { peerMatched: !!callback && callback[1] === peer,
+    privateAddress: !!callback, namedService: !!local, apiPrefix: endpoint.endsWith('/api/v3') });
 }
 
-export function simulatorApi(target: Destination): Api | undefined {
+export function simulatorApi(target: Destination, peer?: string): Api | undefined {
   const { repository, base = 'main' } = target;
-  const endpoint = simulatorEndpoint(target);
+  const endpoint = simulatorEndpoint(target, peer);
   if (!endpoint || base !== 'main') return;
   return async (path, data, timeout = 10000) => {
     const response = await fetch(`${endpoint}/repos/${repository}/${path}`, {

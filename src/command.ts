@@ -1,3 +1,4 @@
+import { setTimeout as wait } from 'node:timers/promises';
 import { spawn } from 'node:child_process';
 import { resolve } from 'node:path';
 import { containsCredential } from './evidence.ts';
@@ -32,13 +33,19 @@ export function startGroup(cwd: string, program: string, args: string[], deadlin
     child.once('error', () => resolve(null));
     child.once('exit', stop);
     child.once('close', resolve);
-  }).finally(() => {
+  }).finally(async () => {
     clearTimeout(timeout);
     clearTimeout(force);
     process.off('SIGINT', interrupt);
     process.off('SIGTERM', terminate);
     process.off('exit', stop);
     stop();
+    // The leader can close its pipes before the kernel reaps its descendants.
+    const until = Math.min(deadline, performance.now() + 120);
+    while (child.pid && performance.now() < until) {
+      try { process.kill(-child.pid, 0); } catch { break; }
+      await wait(5);
+    }
   });
   return { child, closed, stop, get timedOut() { return timedOut; } };
 }

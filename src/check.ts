@@ -27,9 +27,9 @@ const publicationInput = z.object({
 });
 
 // The check server can only talk to a simulator. It never uses the CLI's GitHub credentials.
-function simulator(target: z.infer<typeof github>) {
+function simulator(target: z.infer<typeof github>, peer?: string) {
   const { repository } = target;
-  const base = simulatorEndpoint(target);
+  const base = simulatorEndpoint(target, peer);
   if (!base) return;
   return (request: IssueRequest) => ensureIssue(request, async (query, data) => {
     const response = await fetch(`${base}/repos/${repository}/issues${query}`, {
@@ -41,7 +41,7 @@ function simulator(target: z.infer<typeof github>) {
   });
 }
 
-export async function check(body: Record<string, unknown>, defaultPhase = 'reproduce') {
+export async function check(body: Record<string, unknown>, defaultPhase = 'reproduce', peer?: string) {
   const operation = body.operation;
   if (operation === 'ingest') {
     const input = z.object({ events: z.string(), filters: z.object({ runId: z.string().optional(), release: z.string().optional() }).optional() }).parse(body);
@@ -49,7 +49,7 @@ export async function check(body: Record<string, unknown>, defaultPhase = 'repro
   }
   if (operation === 'publish_issue') {
     const input = publicationInput.parse(body);
-    const send = simulator(input.github);
+    const send = simulator(input.github, peer);
     if (!send) return { error: 'GITHUB_TARGET_DENIED' };
     const report = validate(JSON.stringify(input.report), input.incidentKey, input.evidence);
     if (typeof report === 'string') return { error: report };
@@ -73,7 +73,7 @@ export async function check(body: Record<string, unknown>, defaultPhase = 'repro
   if (operation === 'run' && z.object({phase:z.literal('ci')}).safeParse(body.input).success) {
     const input=runInput.omit({model:true}).parse(body.input);
     if(!input.statePath)return {stop:'STATE_PR_REQUIRED',modelCalls:0};
-    const api=input.github && simulatorApi(input.github);
+    const api=input.github && simulatorApi(input.github, peer);
     if(!api || !input.github || input.dryRun)return {stop:'GITHUB_TARGET_DENIED',modelCalls:0};
     if(input.repository.ref && input.repository.ref!==input.event.release)return {stop:'STATE_INPUT_MISMATCH',modelCalls:0};
     try {
@@ -83,9 +83,11 @@ export async function check(body: Record<string, unknown>, defaultPhase = 'repro
   }
   const input = runInput.parse(operation === 'run' ? body.input : body);
   const { event, model, config } = input;
+  if (input.repository.ref !== undefined && input.repository.ref !== event.release)
+    return operation === 'run' ? { stop: 'SOURCE_REF_MISMATCH' } : { error: 'SOURCE_REF_MISMATCH' };
   if (operation === 'run' && (input.phase ?? 'repair') === 'repair') {
     const target = !input.dryRun && input.github;
-    const api = target && simulatorApi(target);
+    const api = target && simulatorApi(target, peer);
     if(target && !api)return {stop:'GITHUB_TARGET_DENIED'};
     const publicationRun = target && api ? {target,api,statePath:input.statePath,filesSnapshot:!!input.repository.files} : undefined;
     try {
@@ -97,7 +99,7 @@ export async function check(body: Record<string, unknown>, defaultPhase = 'repro
   if (!shop.files) return operation === 'run' && shop.error === 'SOURCE_REF_MISMATCH' ? { stop: shop.error } : { error: shop.error };
   if (operation === 'run' && input.phase !== 'investigate') return { error: 'UNSUPPORTED_PHASE' };
   const destination = operation === 'run' && !input.dryRun ? input.github : undefined;
-  const send = destination && simulator(destination);
+  const send = destination && simulator(destination, peer);
   if (destination && !send) return { stop: 'GITHUB_TARGET_DENIED' };
   let saveState;
   if (operation === 'run' && input.statePath && !input.dryRun) {
