@@ -210,7 +210,13 @@ export function publisher(run: DestinationRun, identity: Identity, baseSha: stri
     await requireSource();
     if ((await head()) !== expected) throw new InputError('HEAD_MISMATCH');
     const pr = await findPull();
-    if (expected && initialPr) assertReview(pr, expected, initialPr, issue);
+    if (expected && initialPr) {
+      // A simulator's list can still contain the old head after a ref update.
+      const current = !run.existing && expected !== initialHead && pr?.number === initialPr
+        ? pull.parse(await api(`pulls/${initialPr}`)) : pr;
+      if (current?.head.ref !== branch || current.base.ref !== 'main') throw new InputError('PR_NOT_CONFIRMED');
+      assertReview(current, expected, initialPr, issue);
+    }
     else if (pr) throw new InputError('PR_NOT_CONFIRMED');
   }
   function failedCheck(
@@ -251,8 +257,21 @@ export function publisher(run: DestinationRun, identity: Identity, baseSha: stri
     await guard(initialHead, issueNumber);
     let commitSha = initialHead;
     if (!commitSha || initialTree !== treeSha) {
-      // A live update needs an operator pin. The simulator may use its own saved publication.
-      if (initialHead && !update && (run.existing || !store.prior)) throw new InputError('HEAD_MISMATCH');
+      // Live updates always need the operator pin. For a stateless simulator
+      // retry, recover the previous verified tree from the same open review.
+      if (initialHead && !update) {
+        if (run.existing) throw new InputError('HEAD_MISMATCH');
+        if (!store.prior) {
+          const review = await findPull();
+          const lines = review?.body.split(/\r?\n/) ?? [];
+          if (!initialPr || !lines.includes(`Incident: ${identity.incidentKey}`) ||
+              !lines.includes(`Changed: ${paths.join(', ')}`) ||
+              !lines.some(line => line.startsWith(`Base ${baseSha}:`)) ||
+              !lines.some(line => line.startsWith('Local ') && line.includes(`, tree ${initialTree}:`)))
+            throw new InputError('HEAD_MISMATCH');
+          assertReview(review, initialHead, initialPr, issueNumber);
+        }
+      }
       const parent = initialHead ?? remoteBase;
       if (!parent) throw new InputError('SOURCE_REF_MISMATCH');
       const tree = [
@@ -266,7 +285,7 @@ export function publisher(run: DestinationRun, identity: Identity, baseSha: stri
       ];
       const remote = z.object({ sha: digest }).parse(
         await api('git/trees', {
-          base_tree: update ? initialTree : baseTree,
+          base_tree: initialHead ? initialTree : baseTree,
           tree,
         }),
       );
