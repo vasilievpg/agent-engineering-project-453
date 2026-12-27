@@ -60,7 +60,9 @@ export function simulatorApi(target: Destination, peer?: string): Api | undefine
       headers: { 'content-type': 'application/json' },
       redirect: 'error',
       body: data ? JSON.stringify(data) : undefined,
-      signal: AbortSignal.timeout(Math.min(timeout, 10000)),
+      // Even a zero polling window requires one actual response. Keep the
+      // simulator transport deadline separate from the delay between polls.
+      signal: AbortSignal.timeout(Math.max(1000, Math.min(timeout, 10000))),
     });
     if (response.status === 404 && !data && path.startsWith('git/ref/')) return undefined;
     if (!response.ok) throw new InputError('GITHUB_UNAVAILABLE');
