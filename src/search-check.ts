@@ -14,7 +14,7 @@ type Product = { id: number; name: string };
 
 // Runs inside Vitest only in separate diagnostic runs. A URL fragment lets the
 // observer follow a builder result to fetch without changing the HTTP request.
-function observe(modules: string[], route: string, control: Control, record: (fact: string) => void,
+function observe(modules: string[], route: string, control: Control, handler: string[] | null, origin: string, record: (fact: string) => void,
   mock: (path: string, factory: (load: () => Promise<Record<string, unknown>>) => Promise<unknown>) => void) {
   const built = new Map<string, { target: string; term: string }>();
   for (const path of modules) {
@@ -30,6 +30,42 @@ function observe(modules: string[], route: string, control: Control, record: (fa
         return result + tag;
       }];
     })));
+  }
+  // A test may pass builder-produced searchParams straight to the handler.
+  // In diagnostic runs only, follow that exact object and vary the return value.
+  if (handler) {
+    const [path, name] = handler;
+    const linked = new WeakMap<URLSearchParams, { query: string; term: string }>();
+    const Original = globalThis.URL;
+    globalThis.URL = class extends Original {
+      constructor(input: string | URL, base?: string | URL) {
+        super(input, base);
+        const source = built.get(this.hash);
+        if (source && source.target === this.pathname + this.search)
+          linked.set(this.searchParams, { query: this.searchParams.toString(), term: source.term });
+      }
+    };
+    mock(path, async load => {
+      const actual = await load();
+      const original = actual[name];
+      if (typeof original !== 'function') return actual;
+      const catalog = await fetch(new URL('/api/products', origin), { signal: AbortSignal.timeout(3000) });
+      const { products } = await catalog.json() as { products: Product[] };
+      return { ...actual, [name](params: URLSearchParams) {
+        const source = linked.get(params);
+        if (!source || params.toString() !== source.query) {
+          record('manual');
+          return original(params);
+        }
+        const matches = products.filter(p => p.name.toLowerCase().includes(source.term.toLowerCase()));
+        const other = products.filter(p => !matches.includes(p));
+        if (!catalog.ok || !source.term.trim() || !matches.length) record('missing');
+        else if (!other.length) record('inconclusive');
+        else record('direct');
+        if (control === 'empty') return [];
+        return control === 'matches' ? matches : matches.map((_, i) => other[i % other.length]);
+      } };
+    });
   }
   const request = globalThis.fetch;
   globalThis.fetch = async (input, init) => {
@@ -61,6 +97,10 @@ function observe(modules: string[], route: string, control: Control, record: (fa
 // a result, but can never supply the original assertion failure.
 export async function searchCheck(root: string, paths: string[], deadline: number, route: string, origin: string,
   modules: string[], base: Awaited<ReturnType<typeof vitest>>): Promise<keyof typeof reasons | undefined> {
+  const frame = /\bat (\w+) \(([^()\n]+\/src\/[\w./-]+\.[jt]s):\d+:\d+\)/.exec(base.output);
+  const handler = frame && frame[2].startsWith(`${root}/src/`) && !frame[2].includes('..')
+    ? [frame[2], frame[1]] : null;
+  let missingFailures: string[] = [];
   const dir = mkdtempSync(join(root, '.observation-'));
   const config = join(dir, 'config.mjs');
   const setup = join(dir, 'observe.mjs');
@@ -71,7 +111,7 @@ export async function searchCheck(root: string, paths: string[], deadline: numbe
       writeFileSync(log, '');
       writeFileSync(setup, `import { vi } from 'vitest';
         import { appendFileSync } from 'node:fs';
-        (${observe.toString()})(...${JSON.stringify([modules, route, control])},
+        (${observe.toString()})(...${JSON.stringify([modules, route, control, handler, origin])},
           fact => appendFileSync(${JSON.stringify(log)}, fact + '\\n'), vi.doMock);`);
       const result = await vitest(root, paths, deadline, origin, config);
       const facts = readFileSync(log, 'utf8').trim().split('\n');
@@ -79,7 +119,16 @@ export async function searchCheck(root: string, paths: string[], deadline: numbe
       if (facts.includes('missing')) return 'CATALOG_MATCH_REQUIRED';
       if (facts.includes('inconclusive')) return 'PRODUCT_ASSERTION_REQUIRED';
       if (control === 'matches') {
-        if (!result.passed || !base.failedOnBase) return 'PRODUCT_ASSERTION_REQUIRED';
+        if (!result.passed || (!base.failedOnBase && !(facts.includes('direct') && 'incidentFailure' in base && base.incidentFailure))) return 'PRODUCT_ASSERTION_REQUIRED';
+      } else if (facts.includes('direct')) {
+        // A throw inside the base handler and a failed comparison have different
+        // columns. Both diagnostic failures must hit the same test and assertion.
+        const location = (id: string) => id.replace(/:\d+\)?$/, '');
+        if (!result.failedOnBase || !base.failedCases.every(id => result.failedCases.some(f => location(f) === location(id))))
+          return 'PRODUCT_ASSERTION_REQUIRED';
+        if (control === 'empty') missingFailures = result.failedCases;
+        else if (!missingFailures.length || !missingFailures.every(id => result.failedCases.includes(id)))
+          return 'PRODUCT_ASSERTION_REQUIRED';
       } else if (!result.failedOnBase || !base.failedCases.every(id => result.failedCases.includes(id))) {
         return 'PRODUCT_ASSERTION_REQUIRED';
       }

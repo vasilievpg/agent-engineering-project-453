@@ -105,13 +105,14 @@ export function workspace(copy: Copy, event: ShopEvent, outputBytes: number, par
         if (git('ls-tree', baseSha, '--', dir)) git('restore', `--source=${baseSha}`, '--', dir);
       }
       const result = await withShopServer(root, baseSha, deadline, async origin => {
-        const base = await vitest(root, paths, deadline, origin);
         const route = event.tags.route;
+        const incident = route === '/api/search' ? event.exception.values.at(-1)?.value : undefined;
+        const base = await vitest(root, paths, deadline, origin, undefined, incident);
         if (route !== '/api/search') return { ...base, reason: undefined };
         if (base.runtimeErrors) return { ...base, reason: 'TEST_RUNTIME_ERROR' as const };
         const modules = clientModules(original, route).map(p => join(root, p));
         const reason = await searchCheck(root, paths, deadline, route, origin, modules, base);
-        return { ...base, reason, failedOnBase: base.failedOnBase && !reason };
+        return { ...base, reason, failedOnBase: (base.failedOnBase || ('incidentFailure' in base && base.incidentFailure)) && !reason };
       });
       return result ?? {
         reason: 'APPLICATION_UNAVAILABLE' as const, failedOnBase: false, failedTests: 0,
@@ -166,15 +167,18 @@ export function workspace(copy: Copy, event: ShopEvent, outputBytes: number, par
     }
   }
   // The verifier and the model never supply a server to this checkout.
-  async function cleanCheck(sha: string, deadline: number) {
+  async function cleanCheck(sha: string, deadline: number, snapshot = false) {
     const home = mkdtempSync(join(tmpdir(), 'shop-check-'));
     const directory = join(home, 'shop');
-    const task = 'mise run check';
+    const task = snapshot ? 'make test lint' : 'mise run check';
     try {
       git('worktree', 'add', '--detach', directory, sha);
       if (!await dependencies(directory, deadline))
         return { task, passed: false, output: 'Frozen dependency installation failed' };
-      const result = await command(directory, 'mise', ['run', 'check'], deadline, {
+      // File bundles have the contract Make targets, not a provisioned CI toolchain.
+      // A real checkout still requires the complete shop CI task.
+      const result = snapshot ? await command(directory, 'make', ['test', 'lint'], deadline, { HOME: home })
+        : await command(directory, 'mise', ['run', 'check'], deadline, {
         HOME: home, MISE_TRUSTED_CONFIG_PATHS: directory, MISE_OFFLINE: 'true',
         MISE_DATA_DIR: process.env.APP_MISE_DATA_DIR ?? join(home, 'tools'),
       });
@@ -182,7 +186,7 @@ export function workspace(copy: Copy, event: ShopEvent, outputBytes: number, par
         !git('-C', directory, 'diff', '--name-only', sha);
       const passed = unchanged && result.code === 0 && !result.timedOut;
       const output = !unchanged ? 'Candidate changed during check' : result.timedOut ? 'TIME_BUDGET' :
-        result.output.replaceAll(home, '.').replaceAll(root, '.') || `mise exit: ${result.code ?? 'not available'}`;
+        result.output.replaceAll(home, '.').replaceAll(root, '.') || `${task} exit: ${result.code ?? 'not available'}`;
       return { task, passed, code: result.code, output };
     } catch {
       return { task, passed: false, output: 'Cannot verify clean checkout' };

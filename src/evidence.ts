@@ -6,6 +6,7 @@ export type ShopEvent = {
   tags: { route: string };
   exception: { values: {
     type: string;
+    value?: string;
     stacktrace?: { frames: { in_app?: boolean; filename?: string; function?: string; lineno?: number }[] };
   }[] };
 };

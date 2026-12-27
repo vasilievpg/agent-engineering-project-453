@@ -107,7 +107,7 @@ export async function reproduce(input: Source & Provider, candidate = false) {
       result.verification.release !== result.localCommitSha || !result.regression.failedOnBase || !result.checks?.passed ||
       !shop.intact() || copy.git('rev-parse', `${result.localCommitSha}^{tree}`) !== result.treeSha ||
       copy.git('rev-parse', `${result.localCommitSha}^`) !== parent) return {...local,stop:'TREE_MISMATCH'};
-    const cleanCheck = await shop.cleanCheck(result.localCommitSha, deadline);
+    const cleanCheck = await shop.cleanCheck(result.localCommitSha, deadline, mode === 'mock' && !!repository.files);
     if (!cleanCheck.passed) {
       publication.failedCheck(issue, cleanCheck);
       return { ...local, cleanCheck, stop: 'CHECKS_FAILED' };

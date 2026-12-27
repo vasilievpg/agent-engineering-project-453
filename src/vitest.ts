@@ -16,7 +16,7 @@ const report = z.object({
 });
 const badImport = /ERR_MODULE_NOT_FOUND|MODULE_NOT_FOUND|Cannot find module|Failed to resolve import|does not provide an export|Transform failed/;
 
-export async function vitest(root: string, paths: string[], deadline: number, origin: string, config?: string) {
+export async function vitest(root: string, paths: string[], deadline: number, origin: string, config?: string, incident?: string) {
   const dir = mkdtempSync(join(tmpdir(), 'vitest-'));
   const file = join(dir, 'result.json');
   try {
@@ -36,7 +36,13 @@ export async function vitest(root: string, paths: string[], deadline: number, or
       suites.filter(s => s.message || (s.status === 'failed' && !s.assertionResults.some(a => a.status === 'failed'))).length,
       messages.filter(m => badImport.test(m)).length);
     const text = [...messages, ...suites.map(s => s.message), run.output].filter(Boolean).join('\n');
+    // A direct handler call can throw the recorded exception before expect().
+    // This is only a candidate: the search controls still have to prove the link.
+    const incidentFailure = !!incident && run.code !== 0 && !runtimeErrors && failures.length === 1 &&
+      failures[0].failureMessages.some(message => message.split('\n')[0].endsWith(`: ${incident}`) &&
+        message.split('\n')[1]?.includes(`(${root}/src/`));
     return {
+      incidentFailure,
       failedOnBase: run.code !== 0 && failures.length > 0 && !runtimeErrors &&
         failures.every(a => a.failureMessages.some(m => /AssertionError|Assertion failed|expected .* to /i.test(m))),
       failedTests: failures.length, runtimeErrors,
