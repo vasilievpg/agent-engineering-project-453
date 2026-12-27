@@ -29,7 +29,9 @@ const publicationInput = z.object({
 function simulator({ repository, apiBase }: z.infer<typeof github>) {
   if (!allowedRepository(repository) || !apiBase) return;
   const base = apiBase.replace(/\/$/, '');
-  if (!/^http:\/\/(?:127\.0\.0\.1|localhost):\d+(?:\/api\/v3)?$/.test(base) && base !== process.env.MOCK_GITHUB_URL) return;
+  const configured = process.env.MOCK_GITHUB_URL?.replace(/\/$/, '');
+  const local = /^http:\/\/(?:127\.0\.0\.1|localhost):\d+(?:\/api\/v3)?$/.test(base);
+  if (!base || (configured !== undefined ? base !== configured : !local)) return;
   return (request: IssueRequest) => ensureIssue(request, async (query, data) => {
     const response = await fetch(`${base}/repos/${repository}/issues${query}`, {
       method: data ? 'POST' : 'GET', redirect: 'error', signal: AbortSignal.timeout(10000),
@@ -72,7 +74,8 @@ export async function check(body: Record<string, unknown>, defaultPhase = 'repro
   const input = runInput.parse(operation === 'run' ? body.input : body);
   const { event, model, config } = input;
   if (operation === 'run' && (input.phase ?? 'repair') === 'repair') {
-    return reproduce({ repository: input.repository, config, event, replies: model.replies }, (input.phase ?? defaultPhase) === 'repair');
+    return reproduce({ repository: input.repository, config, event, replies: model.replies, dryRun: input.dryRun },
+      (input.phase ?? defaultPhase) === 'repair');
   }
   const shop = snapshot(input.repository, event.release);
   if (!shop.files) return operation === 'run' && shop.error === 'SOURCE_REF_MISMATCH' ? { stop: shop.error } : { error: shop.error };

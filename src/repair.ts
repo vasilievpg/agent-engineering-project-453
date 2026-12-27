@@ -139,6 +139,11 @@ export async function repair(ctx: Context) {
       return provider.getResponse(request);
     },
   };
+  function assessSubmission() {
+    const attempt: Attempt = { submitted: shop.changes(), stop: 'PENDING' };
+    attempts.push(attempt);
+    return assess(ctx, attempt);
+  }
   let queue = Promise.resolve();
   function invoke(name: string, args: Record<string, unknown>) {
     const task = queue.then(async () => {
@@ -163,9 +168,7 @@ export async function repair(ctx: Context) {
         }
         if (error) result = { ok: false, error };
         else {
-          const attempt: Attempt = { submitted: shop.changes(), stop: 'PENDING' };
-          attempts.push(attempt);
-          const verdict = await assess(ctx, attempt);
+          const verdict = await assessSubmission();
           const passed = verdict.stop === 'VERIFIED_LOCAL';
           result = {
             ok: true,
@@ -257,11 +260,17 @@ After a rejection address the reported cause and resubmit within the remaining b
   });
   const signal = AbortSignal.timeout(Math.max(1, Math.ceil(deadline - performance.now())));
   try {
-    await new Runner({ tracingDisabled: true }).run(agent, JSON.stringify(preparation), {
-      signal,
-      maxTurns: config.maxTurns + 1,
-    });
-    if (!stop && Object.keys(shop.changes()).some((p) => !p.startsWith('tests/'))) await invoke('run_checks', {});
+    // The accepted report may already include both the application change and its test.
+    const hasRepair = () => Object.keys(shop.changes()).some((path) => !path.startsWith('tests/'));
+    if (hasRepair()) {
+      await assessSubmission();
+    } else {
+      await new Runner({ tracingDisabled: true }).run(agent, JSON.stringify(preparation), {
+        signal,
+        maxTurns: config.maxTurns + 1,
+      });
+      if (!stop && hasRepair()) await invoke('run_checks', {});
+    }
   } catch {
     await queue;
     if (!stop) stop = signal.aborted ? 'TIME_BUDGET' : 'REPAIR_FAILED';

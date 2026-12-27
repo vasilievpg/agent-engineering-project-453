@@ -78,7 +78,7 @@ export function workspace(copy: Copy, event: ShopEvent, outputBytes: number) {
       if (!await install(deadline)) return {ok:false,error:'APPLICATION_SETUP_FAILED'};
       const verified = await verify(root,baseSha,event.tags.route,deadline, {module:'public/api.js',name:'searchUrl'});
       if (!verified) return {ok:false,error:'APPLICATION_UNAVAILABLE'};
-      return {ok:true,data:verified,evidence:[{kind:'verification' as const,id:`verification:${verified.runId}`,value:verified}]};
+      result = { ok: true, data: verified, evidence: [{ kind: 'verification', id: `verification:${verified.runId}`, value: verified }] };
     } else if (name === 'run_checks' && !Object.keys(args).length) {
       if (!await install(deadline)) return { ok: false, error: 'APPLICATION_SETUP_FAILED' };
       result = { ok: true, data: await checks(deadline), evidence: [] };

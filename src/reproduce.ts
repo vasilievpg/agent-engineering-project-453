@@ -6,7 +6,7 @@ import { investigate, type Input } from './investigate.ts';
 import { openShop, type Repository } from './repository.ts';
 import { workspace } from './workspace.ts';
 
-type Source = Pick<Input, 'event' | 'config'> & { repository: Repository };
+type Source = Pick<Input, 'event' | 'config'> & { repository: Repository; dryRun?: boolean };
 type Provider = Pick<Extract<Input, { live: unknown }>, 'live'> | Pick<Extract<Input, { replies: unknown }>, 'replies'>;
 
 // Direct callers can stop after Step 5. The public repair entry continues to candidate validation.
@@ -68,7 +68,8 @@ export async function reproduce(input: Source & Provider, candidate = false) {
       report:investigation.report, evidence:investigation.evidence, regression,
       used:investigation.turns + repair.turns, calls:repair.calls, stageTurns:repair.turns});
     const { trace, turns, ...rest } = result;
-    return { ...edited, ...rest, repair:{...repair,stop:result.stop,turns:repair.turns+turns,
+    const stop = input.dryRun && result.stop === 'VERIFIED_LOCAL' ? 'DRY_RUN' : result.stop;
+    return { ...edited, ...rest, stop, repair:{...repair,stop:result.stop,turns:repair.turns+turns,
       calls:repair.calls+trace.length,trace:[...repair.trace,...trace]},durationMs:Math.round(performance.now()-started) };
   }
   const stop = regression.failedOnBase ? 'REGRESSION_REPRODUCED' : 'REGRESSION_NOT_REPRODUCED';

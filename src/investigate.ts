@@ -36,7 +36,7 @@ export async function investigate(input: Input, publish: Publish, edit?: Editing
   const validationErrors: string[] = [];
   const deadline = edit?.deadline ?? performance.now() + config.timeoutMs;
   const signal = AbortSignal.timeout(Math.max(1, Math.ceil(deadline - performance.now())));
-  const toolsHash = sha256(JSON.stringify(['read_event', 'list_files', 'read_file', ...(edit ? ['write_file', 'run_checks'] : [])]));
+  const toolsHash = sha256(JSON.stringify(['read_event', 'list_files', 'read_file', ...(edit ? ['write_file', 'run_checks', 'verify_app'] : [])]));
   let turns = 0;
   let report: Report | undefined;
   const result = (stop: string) => ({
@@ -178,6 +178,8 @@ Use arrays for facts, hypotheses and questions (strings). Use a string for actio
           execute: args => execute('write_file', args) }),
         tool({ name: 'run_checks', description: 'Run all application tests then lint.',
           parameters: z.object({}), errorFunction: null, execute: args => execute('run_checks', args) }),
+        tool({ name: 'verify_app', description: 'Check the affected route and control behavior on fresh data.',
+          parameters: z.object({}), errorFunction: null, execute: args => execute('verify_app', args) }),
       ] : []),
       tool({
         name: 'read_event', description: 'Read the selected shop event.',
@@ -242,7 +244,9 @@ Use arrays for facts, hypotheses and questions (strings). Use a string for actio
           if (error === 'APPLICATION_UNAVAILABLE') return result(error);
           if (error) {
             validationErrors.push(error);
-            if (correctionUsed) return result('REGRESSION_NOT_REPRODUCED');
+            if (correctionUsed || turns >= config.maxModelCalls || turns >= config.maxTurns || trace.length >= config.maxToolCalls) {
+              return result('REGRESSION_NOT_REPRODUCED');
+            }
             correctionUsed = true;
             const feedback = { error, requiredBehavior: edit.requiredBehavior, firstFailure: edit.failure(),
               instruction: reasons[error] + ' Revise your new test once. Do not edit the application.' };

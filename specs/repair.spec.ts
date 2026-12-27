@@ -1,6 +1,11 @@
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
-import { test } from 'node:test';
+import { once } from 'node:events';
+import { mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { createServer } from 'node:http';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { text } from 'node:stream/consumers';
+import { test, type TestContext } from 'node:test';
 import { check } from '../src/check.ts';
 import { incidentKey, sha256 } from '../src/evidence.ts';
 
@@ -218,4 +223,110 @@ test('FIX-04: denied writes and shell cannot alter protected files or extend the
     calls: [call('shell', { command: 'echo skipped' })],
   });
   assert.ok('results' in denied && denied.results && !denied.results[0].ok);
+});
+
+async function issueEndpoint(t: TestContext) {
+  const methods: string[] = [];
+  const server = createServer(async (req, res) => {
+    methods.push(req.method!);
+    if (req.url?.split('?')[0] !== '/sandbox/api/v3/repos/example/shop/issues') return res.writeHead(404).end();
+    if (req.method === 'GET') return res.end('[]');
+    if (req.method !== 'POST') return res.writeHead(405).end();
+    const { body } = JSON.parse(await text(req));
+    res.writeHead(201).end(JSON.stringify({ number: 42, html_url: 'https://example.invalid/issues/42', body }));
+  });
+  server.listen(0, '127.0.0.1');
+  t.after(() => server[Symbol.asyncDispose]());
+  await once(server, 'listening');
+  const address = server.address();
+  assert.ok(address && typeof address !== 'string');
+  return { apiBase: `http://127.0.0.1:${address.port}/sandbox/api/v3`, methods };
+}
+
+function trust(t: TestContext, apiBase: string) {
+  const previous = process.env.MOCK_GITHUB_URL;
+  process.env.MOCK_GITHUB_URL = apiBase;
+  t.after(() => {
+    if (previous === undefined) delete process.env.MOCK_GITHUB_URL;
+    else process.env.MOCK_GITHUB_URL = previous;
+  });
+}
+
+test('INV-01: configured endpoint accepts a trailing slash but no other destination', async (t) => {
+  const trusted = await issueEndpoint(t);
+  const other = await issueEndpoint(t);
+  trust(t, `${trusted.apiBase}/`);
+  const { input } = request(false, []);
+  const run = (apiBase: string) => check({
+    operation: 'run',
+    input: { ...input, phase: 'investigate', github: { repository: 'example/shop', apiBase } },
+  });
+  const opened = await run(trusted.apiBase);
+  assert.ok('stop' in opened);
+  assert.equal(opened.stop, 'ISSUE_OPENED');
+  const denied = await run(other.apiBase);
+  assert.ok('stop' in denied);
+  assert.equal(denied.stop, 'GITHUB_TARGET_DENIED');
+  assert.deepEqual(trusted.methods, ['GET', 'POST']);
+  assert.deepEqual(other.methods, []);
+});
+
+test('FIX-04: one tool response supplies the change, test and verify_app without another model turn', async () => {
+  const body = request(true, []);
+  const calls: ReturnType<typeof call>[] = body.input.model.replies[2].calls;
+  calls.unshift(call('write_file', { path: handler, content: order.replace('coupon.trim', 'coupon?.trim') }));
+  calls.push(call('verify_app'));
+  const r = await check(body);
+  assert.ok('stop' in r);
+  assert.equal(r.stop, 'VERIFIED_LOCAL');
+  assert.partialDeepStrictEqual(r, {
+    modelCalls: 4,
+    repair: { trace: [{ name: 'verify_app', result: { ok: true, data: { passed: true }, evidence: [{ kind: 'verification' }] } }] },
+    regression: { failedOnBase: true }, checks: { passed: true }, verification: { passed: true },
+  });
+});
+
+test('FIX-03: a full dry run verifies the candidate without GitHub writes or replacing saved state', async (t) => {
+  const fake = await issueEndpoint(t);
+  trust(t, fake.apiBase);
+  const root = mkdtempSync(join(tmpdir(), 'dry-run-'));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const statePath = join(root, 'state.json');
+  const github = { repository: 'example/shop', apiBase: fake.apiBase };
+  const { input } = request(false, [submit([builder, correct])]);
+  const base = await check({ operation: 'tools', repository: input.repository, event: input.event, calls: [] });
+  assert.ok('baseSha' in base && base.baseSha);
+  const saved = JSON.stringify({
+    repository: github.repository, incidentKey: incidentKey(input.event), release: input.event.release,
+    baseSha: base.baseSha, phase: 'investigate', updatedAt: new Date().toISOString(),
+    publication: { issueNumber: 42, issueUrl: 'https://example.invalid/issues/42' },
+  });
+  writeFileSync(statePath, saved);
+  const before = statSync(statePath, { bigint: true });
+  const r = await check({ operation: 'run', input: { ...input, github, statePath, dryRun: true } });
+  assert.ok('stop' in r);
+  assert.equal(r.stop, 'DRY_RUN');
+  assert.partialDeepStrictEqual(r, {
+    regression: { failedOnBase: true }, attempts: [{ target: { passed: true } }],
+    checks: { passed: true }, verification: { passed: true },
+  });
+  assert.deepEqual(fake.methods.filter((method) => method !== 'GET'), []);
+  assert.equal(readFileSync(statePath, 'utf8'), saved);
+  const after = statSync(statePath, { bigint: true });
+  assert.deepEqual([after.ino, after.mtimeNs], [before.ino, before.mtimeNs]);
+});
+
+test('FIX-04: the last model turn preserves the exact regression rejection', async () => {
+  const body = request(false, []);
+  body.input.model.replies[2].calls = [call('write_file', {
+    path: regression, content: searchTest.replace('toEqual([1])', 'toEqual([])'),
+  })];
+  const r = await check(body);
+  assert.ok('stop' in r);
+  assert.equal(r.stop, 'REGRESSION_NOT_REPRODUCED');
+  assert.partialDeepStrictEqual(r, {
+    modelCalls: body.input.config.maxModelCalls,
+    regression: { failedOnBase: false, reason: 'PRODUCT_ASSERTION_REQUIRED' },
+    repair: { validationErrors: ['PRODUCT_ASSERTION_REQUIRED'] },
+  });
 });
