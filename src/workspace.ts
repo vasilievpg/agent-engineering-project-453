@@ -13,7 +13,7 @@ import { vitest } from './vitest.ts';
 type Copy = Extract<ReturnType<typeof openShop>, { baseSha: string }>;
 export type Workspace = ReturnType<typeof workspace>;
 
-export function workspace(copy: Copy, event: ShopEvent, outputBytes: number) {
+export function workspace(copy: Copy, event: ShopEvent, outputBytes: number, parent = copy.baseSha, initialTree = parent) {
   const { root, git, baseSha, files } = copy;
   git('checkout', '--detach', baseSha);
   const original = { ...files };
@@ -46,11 +46,13 @@ export function workspace(copy: Copy, event: ShopEvent, outputBytes: number) {
     }
     return out;
   }
-  async function install(deadline: number) {
-    if (ready) return true;
+  async function dependencies(directory: string, deadline: number) {
     const store = resolve(process.env.APP_PNPM_STORE ?? 'var/pnpm-store');
-    const result = await command(root, 'pnpm', ['install', '--frozen-lockfile', '--ignore-scripts', '--prefer-offline', '--store-dir', store], deadline);
-    ready = result.code === 0 && !result.timedOut;
+    const result = await command(directory, 'pnpm', ['install', '--frozen-lockfile', '--ignore-scripts', '--prefer-offline', '--store-dir', store], deadline);
+    return result.code === 0 && !result.timedOut;
+  }
+  async function install(deadline: number) {
+    ready ||= await dependencies(root, deadline);
     return ready;
   }
   async function checks(deadline: number, lint = true) {
@@ -134,5 +136,59 @@ export function workspace(copy: Copy, event: ShopEvent, outputBytes: number) {
   async function target(paths:string[],deadline:number) {
     return withShopServer(root,baseSha,deadline,origin=>vitest(root,paths,deadline,origin));
   }
-  return { baseSha, execute, install, checks, changes, intact, regression, format, target };
+  // Keep HEAD at the event revision for retries. Commit only the approved paths,
+  // then export the committed index into a new directory without the author's build products.
+  async function committed<T>(deadline: number, use: (directory: string, sha: string) => Promise<T>) {
+    const directory = mkdtempSync(join(tmpdir(), 'verified-'));
+    const cleanup = () => rmSync(directory, { recursive: true, force: true });
+    process.once('exit', cleanup);
+    try {
+      const paths = Object.keys(changes()).sort();
+      git('read-tree', initialTree);
+      git('add', '-f', '--', ...paths);
+      const treeSha = git('write-tree');
+      const localCommitSha = git('-c', 'user.name=Agent', '-c', 'user.email=agent@example.invalid',
+        'commit-tree', treeSha, '-p', parent, '-m', 'fix: restore shop behavior and cover the regression');
+      const changed = git('diff', '--name-only', initialTree, localCommitSha).split('\n').filter(Boolean);
+      if (changed.some(path => !paths.includes(path))) return;
+      const patch = git('diff', '--no-ext-diff', parent, localCommitSha);
+      git('read-tree', localCommitSha);
+      git('checkout-index', '--all', `--prefix=${directory}/`);
+      const same = () => !git(`--work-tree=${directory}`, 'diff', '--name-only', localCommitSha) &&
+        paths.every(path => readFileSync(join(directory, path), 'utf8') === files[path]);
+      if (!await dependencies(directory, deadline) || !same()) return;
+      const verification = await use(directory, localCommitSha);
+      if (same()) return { verification, localCommitSha, treeSha, patch };
+    } finally {
+      process.off('exit', cleanup);
+      cleanup();
+      git('read-tree', baseSha);
+    }
+  }
+  // The verifier and the model never supply a server to this checkout.
+  async function cleanCheck(sha: string, deadline: number) {
+    const home = mkdtempSync(join(tmpdir(), 'shop-check-'));
+    const directory = join(home, 'shop');
+    const task = 'mise run check';
+    try {
+      git('worktree', 'add', '--detach', directory, sha);
+      if (!await dependencies(directory, deadline))
+        return { task, passed: false, output: 'Frozen dependency installation failed' };
+      const result = await command(directory, 'mise', ['run', 'check'], deadline, {
+        HOME: home, MISE_TRUSTED_CONFIG_PATHS: directory, MISE_OFFLINE: 'true',
+        MISE_DATA_DIR: process.env.APP_MISE_DATA_DIR ?? join(home, 'tools'),
+      });
+      const unchanged = git('-C', directory, 'rev-parse', 'HEAD') === sha &&
+        !git('-C', directory, 'diff', '--name-only', sha);
+      const passed = unchanged && result.code === 0 && !result.timedOut;
+      const output = !unchanged ? 'Candidate changed during check' : result.timedOut ? 'TIME_BUDGET' :
+        result.output.replaceAll(home, '.').replaceAll(root, '.') || `mise exit: ${result.code ?? 'not available'}`;
+      return { task, passed, code: result.code, output };
+    } catch {
+      return { task, passed: false, output: 'Cannot verify clean checkout' };
+    } finally {
+      rmSync(home, { recursive: true, force: true });
+    }
+  }
+  return { parent, cleanCheck, baseSha, execute, install, checks, changes, intact, regression, format, target, committed };
 }

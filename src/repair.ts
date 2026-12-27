@@ -27,6 +27,9 @@ type Attempt = {
   submitted: Record<string, string>;
   stop: string;
   candidateId?: string;
+  localCommitSha?: string;
+  treeSha?: string;
+  patch?: string;
   testDigest?: string;
   regression?: Regression;
   target?: Awaited<ReturnType<Workspace['target']>>;
@@ -102,14 +105,10 @@ async function assess(ctx: Context, attempt: Attempt) {
   attempt.checks = await shop.checks(deadline);
   if (!attempt.checks.passed) return finish('CHECKS_FAILED', attempt.checks.output);
   if (!shop.intact()) return finish('PROTECTED_CHANGE');
-  attempt.verification = await verify(
-    ctx.root,
-    attempt.candidateId,
-    input.event.tags.route,
-    deadline,
-    ctx.builder,
-    baseline.catalog,
-  );
+  const committed = await shop.committed(deadline, (root, sha) =>
+    verify(root, sha, input.event.tags.route, deadline, ctx.builder, baseline.catalog));
+  if (!committed) return finish('CHECKS_FAILED', 'Cannot reproduce the committed files in a clean checkout');
+  Object.assign(attempt, committed);
   if (!attempt.verification) return finish('APPLICATION_UNAVAILABLE');
   if (!attempt.verification.passed)
     return finish('VERIFICATION_FAILED', JSON.stringify(attempt.verification.checks.filter((c) => !c.passed)));
@@ -288,5 +287,8 @@ After a rejection address the reported cause and resubmit within the remaining b
     regression: last?.regression ?? ctx.regression,
     checks: last?.checks,
     verification: last?.verification,
+    localCommitSha: last?.localCommitSha,
+    treeSha: last?.treeSha,
+    patch: last?.patch,
   };
 }

@@ -6,6 +6,7 @@ import { z } from 'zod';
 import { InputError, prepareState } from './state.ts';
 import { incidentKey } from './evidence.ts';
 import { githubTarget } from './github.ts';
+import { existingTarget, ownShop } from './shop-github.ts';
 import { config } from './limits.ts';
 import { eventSchema, loadShop, shopFiles } from './shop.ts';
 
@@ -52,7 +53,25 @@ export function liveInput([first, second, flag, publish, ...extra]: string[]) {
       model: process.env.MODEL_ID ?? 'openai/gpt-4.1-mini', baseURL: openRouter, apiKey: process.env.OPENROUTER_API_KEY,
     };
   }
-  const input = schema.parse(JSON.parse(readFileSync(second, 'utf8')));
+  const raw = JSON.parse(readFileSync(second, 'utf8'));
+  if (raw?.phase === 'ci' || (raw?.phase === 'repair' && publish)) {
+    const { event, repository, github, statePath } = schema.pick({event:true,repository:true}).extend({
+      github:existingTarget,statePath:z.string().regex(/^var\/[\w-]+\.json$/),
+    }).parse(raw);
+    const readOnly = raw.phase === 'ci';
+    if (raw.dryRun || (readOnly ? !!publish : publish !== github.repository) || repository.url.includes('://') || resolve(second)===resolve(statePath)) throw new InputError('GITHUB_TARGET_DENIED');
+    if(repository.ref!==event.release)throw new InputError('SOURCE_REF_MISMATCH');
+    const shop=realpathSync(repository.url);
+    const publicationRun=ownShop(shop,event,github,statePath,readOnly);
+    if(readOnly)return {ci:publicationRun,event};
+    const model=schema.shape.model.parse(raw.model);
+    if(model.provider!=='compatible'||model.id!=='openai/gpt-4.1-mini')throw new InputError('MODEL_DENIED');
+    const limits=config.parse(raw.config??{});
+    return {reproduction:{url:shop,ref:repository.ref},event,publicationRun,dryRun:false,
+      config:{...limits,maxModelCalls:Math.min(14,limits.maxModelCalls)}, model:model.id,baseURL:model.baseUrl,
+      apiKey:process.env.OPENROUTER_API_KEY??process.env.MODEL_API_KEY};
+  }
+  const input = schema.parse(raw);
   const { event, repository, model, statePath, dryRun } = input;
   if (repository.ref !== event.release) throw new InputError('SOURCE_REF_MISMATCH');
   if (publish && (dryRun || publish !== input.github?.repository)) throw new InputError('GITHUB_TARGET_DENIED');

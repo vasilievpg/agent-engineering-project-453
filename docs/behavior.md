@@ -123,3 +123,43 @@ On clean data independently check all three cases for the affected route and the
 ## FIX-04
 
 Return the failed stage and bounded observations to the author via SDK tools. A revision uses only the remaining budget. Distinguish the first proposal from subsequent attempts and preserve the reason and log on failure. Only approved application writes and the new test are editable. Original tests, telemetry, Git, CI and independent checks stay protected. Commands belong to the workflow. No publication is permitted. See `contracts.md`, sections `tools и investigate`, `Коды` and `Результат запуска`.
+
+## PR-01
+
+After the regression, suite and lint checks, the workflow commits only the proposed changes and new tests on the event base in its disposable shop. Independent checks run on a clean export of that commit. `verification.release` identifies `localCommitSha`. Before publication, run `mise run check` on a fresh checkout of the exact candidate without an agent server or `SHOP_BASE_URL`. On failure, record the command and cause. Do not write to GitHub. The local and published trees must match. The first publication starts at the event revision. See `contracts.md`, `Опубликованный коммит`.
+
+## PR-02
+
+An explicitly configured simulator stands in for the owner's shop. After investigation the workflow confirms the issue. If verification fails it keeps the issue but creates no branch or PR. Reject a different source, tree, repository or base branch. Only workflow code can publish. FIX-04 still forbids publication by the repair stage. See `run` and `Подставной GitHub`.
+
+## PR-03
+
+The reviewer gets one PR from a separate branch into main. It links the issue with `Closes #N` and describes the cause, behavior change, base failure, checks, risks, limits and rollback. Reverting code does not restore data. No merge or deployment. See `Результат запуска`.
+
+## PR-04
+
+Before creating an issue, branch or PR, check for the same incident and revision. After a lost response, confirm the remote result before any further write. Repeating the request after a restart or loss of local state must not duplicate these objects. For a different verified candidate, confirm the source, issue, PR and expected head before writing. Retain unrelated changes. Advance the same branch from that head only by fast-forward and refresh the same PR body with the new tree. Reject drift without writing. A dry run neither writes to the simulator nor replaces publication state. See `Этапы workflow и состояние`.
+
+## PR-05
+
+Wait only for check and lint on the published commit. Distinguish success, failure, timeout and inability to fetch the checks. Preserve the PR, commit and available links, keeping CI separate from local evidence. See `Результат запуска`.
+
+## PR-06
+
+With matching saved identity and published PR, `phase=ci` refreshes the exact commit's checks without the model or any external write. Missing publication and mismatched identity are distinct stops. See `Этапы workflow и состояние`.
+
+## LIVE-01
+
+Only the operator can enable live repair publication. Permit the owner's incident-lab origin and main branch only. Reject other repositories, API hosts or remotes. A model cannot select Git operations. Publish only after independent verification of the committed tree. Check the published commit, parent, branch and PR before reporting success. See `contracts.md`, `Опубликованный коммит`.
+
+## LIVE-02
+
+Live repair requires an explicit existing issue. Verify the open issue, owner, repository, incident key, source revision and current main before spending model calls, before writing and again before publishing the branch and PR. If evidence disappears, changes or cannot be read, stop without creating an issue or proceeding with publication. Refreshing CI never creates or modifies GitHub resources. See `contracts.md`, `Этапы workflow и состояние`.
+
+## LIVE-03
+
+When the operator explicitly names a closed, unmerged predecessor for this issue and pins its head, confirm the retained branch and use one different, stable branch for the replacement. Do not update the predecessor. Reject drift and duplicate publication. See `contracts.md`, section `Этапы workflow и состояние`.
+
+## LIVE-04
+
+For this replacement, keep the event release as the original test base and commit parent. Accept only a reviewed tree differing by the two shop check workflows and the dependency lockfile. Exclude old application and test changes. Include those three files before independent verification and the clean shop check. Publish the exact checked tree or stop. See `contracts.md`, section `Опубликованный коммит`.

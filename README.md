@@ -4,11 +4,11 @@
 
 This Hexlet project aims to help an on-call engineer trace a shop error to its cause. A reviewer should be able to check the proposed repair before merging it.
 
-**Status:** Investigate one shop event with OpenRouter and publish a GitHub issue. You can also run the scripted scenarios offline. Local repair verifies a model-written change without publishing it.
+[Live incident report](reports/final.md): the agent opened [shop PR #6](https://github.com/vasilievpg/incident-lab/pull/6). The shop checks passed. Use the offline commands below to review the workflow without spending credits or writing to GitHub. Live repair defaults to local checks. Publication requires separate operator approval.
 
 ## Run the executable specifications
 
-Use Node.js 26, npm, Git, make and pnpm 12.11.2 on Linux. No API key is required. The first shop install populates `var/pnpm-store` and `var/pnpm-cache`. For offline runs, use the prefilled image or set `APP_PNPM_STORE` and `APP_PNPM_CACHE` to the prepared store and cache directories.
+Use Node.js 26, npm, Git, make, mise and pnpm 12.11.2 on Linux. No API key is required. The first shop install populates `var/pnpm-store` and `var/pnpm-cache`. For offline runs, use the prefilled image or set `APP_PNPM_STORE` and `APP_PNPM_CACHE` to the prepared store and cache directories.
 
 ```sh
 make setup
@@ -46,7 +46,7 @@ JS
 
 Expect three incidents and no rejected lines. The default address is `0.0.0.0:8080`. `POST /check` accepts up to 4 MiB. See `contracts.md` for the request formats.
 
-The adapter supports `ingest`, `tools`, `investigate`, `publish_issue` and `run`. Only the separate editing copy permits writes and checks. `input.phase=investigate` stays read-only for shop files. It uses `model.provider=scripted`. Use the CLI below for a live model or real GitHub. The repair workflow does not open a PR or check hosted CI.
+The adapter supports `ingest`, `tools`, `investigate`, `publish_issue` and `run`. Only the separate editing copy permits writes and checks. `input.phase=investigate` stays read-only for shop files. It uses `model.provider=scripted`. Use the CLI below for a live model or real GitHub. The repair adapter uses a GitHub simulator for PRs and CI. It has no hosted publication transport.
 
 - Send `repository.files` for an isolated Git snapshot. For a clone, set `SHOP_URL` before you start the server. Use the same absolute path or URL in `repository.url` and the event release in `repository.ref`.
 - To simulate publication, set `github.apiBase` to the local Hexlet simulator, for example `http://127.0.0.1:8090`. For another simulator address, set `MOCK_GITHUB_URL` on the server to that exact base URL. Never supply a token to the simulator.
@@ -100,7 +100,7 @@ npm run investigate -- ../incident-lab EVENT_ID --publish OWNER/NAME
 
 ## Investigate from a JSON file
 
-Copy `examples/run-input.json` to `var/run-input.json`. Keep the input private. Use `phase: "investigate"` and replace the sample event with one real shop event. Set `repository.url` to your checkout path or public GitHub HTTPS URL. Set `repository.ref` to the full commit SHA in `event.release`. Set `github.repository` to your own shop.
+Run `mkdir -p var`. Copy `examples/run-input.json` to `var/run-input.json`. Keep the input private. Use `phase: "investigate"` and replace the sample event with one real shop event. Set `repository.url` to your checkout path or public GitHub HTTPS URL. Set `repository.ref` to the full commit SHA in `event.release`. Set `github.repository` to your own shop.
 
 For OpenAI, set `model.provider` to `openai`, set `model.id` and supply `OPENAI_API_KEY`. For OpenRouter, supply `OPENROUTER_API_KEY` and use this `model` object:
 
@@ -125,13 +125,59 @@ Use the JSON input above with `phase: "repair"`, a local Git path and the exact 
 
 Before test authoring, the workflow checks which declared packages resolve, verifies HTTP access to the catalog and probes exported client builders in an isolated shop process. `capabilities` records the base SHA, available tools and catalog data. It names the origin variable rather than a temporary port. The model chooses the input, expectation and test code.
 
-The workflow starts the base shop with empty data on an assigned loopback port. It checks the release and run ID at `/health` before importing the test. The test receives the origin through `process.env.SHOP_BASE_URL` and does not own the server. `APPLICATION_UNAVAILABLE` means the workflow could not confirm service readiness or availability. This is not a regression result. The workflow stops the server and removes its data after the check.
+The workflow starts the base shop with empty data on an assigned loopback port. It checks the release and run ID at `/health` before importing the test. The targeted checks may supply `SHOP_BASE_URL`. Before publication the workflow also runs `mise run check` on a fresh checkout without that variable or an agent server. HTTP tests must manage their own fixture. A failed gate returns `CHECKS_FAILED` with `cleanCheck` diagnostics. Prepare a dedicated offline mise tool directory for the trusted shop and set `APP_MISE_DATA_DIR` to its absolute path. `APPLICATION_UNAVAILABLE` means the workflow could not confirm service readiness or availability. This is not a regression result. The workflow stops the server and removes its data after the check.
 
-Only `VERIFIED_LOCAL` confirms the local repair. Inspect `preparation` for the facts supplied before the first edit. Compare `attempts[0].submitted` with `changedFiles` to distinguish the initial submission from formatted files and later attempts. The workflow formats only changed shop files. Each candidate must reproduce the original failure, pass that test and the full suite, pass lint and satisfy independent checks on fresh data. `verification.release` identifies the checked content locally, not a published Git commit.
+Only `VERIFIED_LOCAL` confirms the local repair. Inspect `preparation` for the facts supplied before the first edit. Compare `attempts[0].submitted` with `changedFiles` to distinguish the initial submission from formatted files and later attempts. The workflow formats only changed shop files. Each candidate must reproduce the original failure, pass that test and the full suite, pass lint and satisfy independent checks on fresh data. `verification.release` equals `localCommitSha`. Independent checks run on an export of that commit, not the working directory.
 
 The `submit_candidate` SDK tool accepts `files` with `path` and complete `content`. The model can also stage files with `write_file` and submit them with `run_checks`. A failure returns a bounded diagnostic. The original model budget includes investigation, test authoring and all repair attempts. `REGRESSION_REPRODUCED` alone is not a verified repair.
 
 Use only the trusted course shop. The workflow checks out a temporary copy and leaves the running shop alone. Investigation is read-only. The editing tool rejects changes outside application sources and new test files. It protects telemetry, Git, CI and original tests. Shop commands receive a small environment without model or GitHub credentials. They run in separate process groups with deadlines. This is not a sandbox: shop code runs with the local user's file and network access. The workflow removes the copy after the run.
+
+## Reproduce the publication pipeline without credentials
+
+Use the prerequisites above. After setup, run the nine scenarios with one command:
+
+```sh
+node --test specs/shop-pipeline.spec.ts
+```
+
+The fixture starts the adapter with `make start`, creates a temporary Git repository and serves the simulator on a free loopback port. It sends `POST /check` with a scripted provider. The SDK runs the tool calls. Git, Vitest, lint and the shop HTTP checks are real. The fixture discards all local refs and state on exit. This is not a live PR or evidence of hosted CI.
+
+For a manual HTTP run, configure `SHOP_URL` with the exact local shop path. Set `MOCK_GITHUB_URL` and `MOCK_GITHUB_REPOSITORY` on the adapter to the simulator endpoint and owner/name. Use the same values for `github.apiBase` and `github.repository` in the input. An explicit URL or repository pin takes precedence. Without pins the adapter accepts local HTTP on loopback or the configured Compose simulator service (`MOCK_GITHUB_HOST`, `test` in Docker). Keep that service on an isolated network. Repair requires a separate branch and base `main`. See `specs/shop-pipeline.ts` for an executable request. Never pass credentials to the simulator.
+
+Use `operation: run`, `phase: repair` and a dedicated `statePath` under `var/`. A dry run executes local checks but never publishes or replaces state. On publication compare `baseSha`, `localCommitSha`, `treeSha` and `publication.commitSha`. The two commit IDs may differ; the trees must match. A lost acknowledgement triggers a read before any further write.
+
+`PR_OPENED` requires successful `check` and `lint` for the published SHA. `CI_FAILED` means a check failed. `CI_PENDING` means the deadline expired without both results. `CI_FETCH_UNAVAILABLE` means the service could not provide results. For a refresh keep the same event, shop, GitHub destination and state path, set `phase: ci`, and omit `model`. This makes no external writes. It does not merge or deploy.
+
+## Review an existing issue before live publication
+
+This path is disabled in the HTTP adapter. The live repair CLI accepts only `vasilievpg/incident-lab`, main, an open issue number 4, and the same incident key, event and revision as the issue. Both origin addresses and the published parent and tree must match. This transport cannot create an issue. To authorize an update, include `github.update` with the existing `prNumber` and full `expectedHead`. The clean local shop must contain that commit on a branch and the original event release. The workflow applies the proposed files over the pinned head, verifies that tree, advances the same branch by fast-forward and updates only the PR body. Stop on a head mismatch. Never substitute a later head without review. It does not merge or deploy. Without explicit authorization use the offline command above.
+
+Use a local untracked input as described above. For an authorized publication, set `phase` to `repair`, `repository.url` to the clean local shop path and `repository.ref` to the event release. Supply the actual event, a dedicated `statePath` under `var/`, `model.provider=compatible`, `model.baseUrl=https://openrouter.ai/api/v1`, `model.id=openai/gpt-4.1-mini`, and `config.maxModelCalls` at most 14. Set `github` to `{"repository":"vasilievpg/incident-lab","base":"main","existingIssueOnly":true,"issueNumber":4}`. Use the operator's GitHub CLI credentials for this repository and the provider key outside the input. The workflow never passes those credentials to the shop.
+
+For an explicitly approved replacement after closure, use a fresh state path. Instead of `github.update`, supply `github.afterClosed` with the closed `prNumber`, full `expectedHead` and reviewed `ciTree`. Keep the old branch. The workflow confirms the issue, closure without merge, original main and pinned head. It derives one replacement branch from the incident, release and predecessor. An existing replacement stops another repair. Use `phase: ci` with the replacement state for later CI reads.
+
+Prepare a disposable clone of the original release. Export only `.github/workflows/check.yml`, `.github/workflows/pr-title.yml` and `pnpm-lock.yaml` from the reviewed maintenance revision. Check the diff and run the shop checks. Keep this CI-only snapshot in a local commit reachable from a local branch. Supply its tree ID, not its commit ID. The three blob IDs must exist in the shop. Never use the previous PR tree. The original release remains the source for investigation, the failing test and the parent of the published commit. The workflow imports the three pinned blobs before independent verification and the clean check. It cannot change them after verification.
+
+The first command spends model calls and may publish. Do not retry it to poll CI. For a pending result, copy the input without the model, set `phase=ci`, retain the state path and use only the second command. It reads checks on the saved SHA without GitHub writes or a model.
+
+```sh
+npm run investigate -- --input var/live4-input.json --publish vasilievpg/incident-lab
+npm run investigate -- --input var/live4-ci.json
+```
+
+## Collect evidence for a later review
+
+In a clean personal shop created from the course template, these commands start the local lab and generate traffic. They are separate from the offline fixture.
+
+```sh
+RELEASE=$(git rev-parse HEAD) RUN_ID=review-01 make up
+RUN_ID=review-01 make traffic
+make events
+make down
+```
+
+Match the event to the release, run ID and request ID. Use [the review template](docs/final-template.md) only after a separately authorized live run. The scripted results cannot replace that run.
 
 ## Explore the project
 

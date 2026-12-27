@@ -1,11 +1,12 @@
 import { config } from './limits.ts';
 import { z } from 'zod';
 import { incidentKey, sha256, type ReadResult } from './evidence.ts';
-import { allowedRepository, ensureIssue } from './github.ts';
+import { ensureIssue } from './github.ts';
 import { eventSchema, ingest } from './ingest.ts';
 import { investigate } from './investigate.ts';
 import { issueRequest, validate, type IssueRequest } from './report.ts';
 import { InputError, prepareState, saveReport } from './state.ts';
+import { simulatorApi, simulatorEndpoint, refresh } from './publication.ts';
 import { reproduce } from './reproduce.ts';
 import { workspace } from './workspace.ts';
 import { openShop, repositorySchema, snapshot } from './repository.ts';
@@ -14,7 +15,7 @@ const call = z.object({ id: z.string(), name: z.string(), arguments: z.record(z.
 const model = z.object({ provider: z.literal('scripted'), replies: z.array(z.object({
   calls: z.array(call), report: z.unknown().optional(),
 })) });
-const github = z.object({ repository: z.string(), apiBase: z.string().optional() });
+const github = z.object({ repository: z.string(), apiBase: z.string().optional(), base: z.string().optional(), ciTimeoutMs: z.int().min(0).max(600000).optional() });
 const source = z.object({ event: eventSchema, repository: repositorySchema, config: config.prefault({}) });
 const runInput = source.extend({
   model, phase: z.string().optional(), github: github.optional(),
@@ -26,12 +27,10 @@ const publicationInput = z.object({
 });
 
 // The check server can only talk to a simulator. It never uses the CLI's GitHub credentials.
-function simulator({ repository, apiBase }: z.infer<typeof github>) {
-  if (!allowedRepository(repository) || !apiBase) return;
-  const base = apiBase.replace(/\/$/, '');
-  const configured = process.env.MOCK_GITHUB_URL?.replace(/\/$/, '');
-  const local = /^http:\/\/(?:127\.0\.0\.1|localhost):\d+(?:\/api\/v3)?$/.test(base);
-  if (!base || (configured !== undefined ? base !== configured : !local)) return;
+function simulator(target: z.infer<typeof github>) {
+  const { repository } = target;
+  const base = simulatorEndpoint(target);
+  if (!base) return;
   return (request: IssueRequest) => ensureIssue(request, async (query, data) => {
     const response = await fetch(`${base}/repos/${repository}/issues${query}`, {
       method: data ? 'POST' : 'GET', redirect: 'error', signal: AbortSignal.timeout(10000),
@@ -71,11 +70,28 @@ export async function check(body: Record<string, unknown>, defaultPhase = 'repro
   }
   if (operation !== 'investigate' && operation !== 'run') return { error: 'UNKNOWN_OPERATION' };
   const start = Date.now();
+  if (operation === 'run' && z.object({phase:z.literal('ci')}).safeParse(body.input).success) {
+    const input=runInput.omit({model:true}).parse(body.input);
+    if(!input.statePath)return {stop:'STATE_PR_REQUIRED',modelCalls:0};
+    const api=input.github && simulatorApi(input.github);
+    if(!api || !input.github || input.dryRun)return {stop:'GITHUB_TARGET_DENIED',modelCalls:0};
+    if(input.repository.ref && input.repository.ref!==input.event.release)return {stop:'STATE_INPUT_MISMATCH',modelCalls:0};
+    try {
+      return await refresh({target:input.github,api,statePath:input.statePath},
+        {incidentKey:incidentKey(input.event),release:input.event.release});
+    } catch(error){if(error instanceof InputError)return {stop:error.message,modelCalls:0};throw error;}
+  }
   const input = runInput.parse(operation === 'run' ? body.input : body);
   const { event, model, config } = input;
   if (operation === 'run' && (input.phase ?? 'repair') === 'repair') {
-    return reproduce({ repository: input.repository, config, event, replies: model.replies, dryRun: input.dryRun },
-      (input.phase ?? defaultPhase) === 'repair');
+    const target = !input.dryRun && input.github;
+    const api = target && simulatorApi(target);
+    if(target && !api)return {stop:'GITHUB_TARGET_DENIED'};
+    const publicationRun = target && api ? {target,api,statePath:input.statePath,filesSnapshot:!!input.repository.files} : undefined;
+    try {
+      return await reproduce({repository:input.repository,config,event,replies:model.replies,dryRun:input.dryRun,publicationRun},
+        !!publicationRun || (input.phase ?? defaultPhase) === 'repair');
+    } catch(error){if(error instanceof InputError)return {stop:error.message};throw error;}
   }
   const shop = snapshot(input.repository, event.release);
   if (!shop.files) return operation === 'run' && shop.error === 'SOURCE_REF_MISMATCH' ? { stop: shop.error } : { error: shop.error };

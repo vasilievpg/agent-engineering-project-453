@@ -63,3 +63,11 @@ Run `make spec_report` from the repository root. It runs the scenarios once and 
 Each level-two heading in `behavior.md` defines a requirement ID. The counts at the top refer to requirements, not individual examples. A requirement passes only if all its scenarios pass. A failure takes priority over a skipped scenario. `Not run` means at least one linked scenario did not run. `No scenario` means no example links to the requirement.
 
 Compare the rule with the result under the scenario name. A rejection can be the expected outcome. For example, INV-03 passes when the workflow rejects invented evidence and makes no publication request. The script keeps proposing the same report until the model budget runs out.
+
+## Check publication through the HTTP adapter
+
+Run `node --test specs/shop-pipeline.spec.ts`. The nine PR-01 through PR-06 scenarios check test portability, compare Git trees, reject partial repairs and wrong destinations, inspect the review, reconcile retries and lost acknowledgements, distinguish CI outcomes, and refresh a saved PR without a model. The simulator records the requests. A green local suite is not evidence that a remote PR exists.
+
+## Check the live transport without network access
+
+`node --test specs/live-publication.spec.ts` uses five scenarios and synthetic credentials. The child CLI receives scripted model responses and GitHub replies through a test-only fetch replacement. The first example excludes other destinations and rejects a partial repair. The second requires a matching open issue at every publication boundary and rejects missing, unavailable or changed evidence. The third checks a pinned fast-forward update and rejection of a stale head. The fourth confirms a closed predecessor and one replacement without updates. The fifth rejects an old test in a CI tree and checks the published files. No example requires a GitHub account.

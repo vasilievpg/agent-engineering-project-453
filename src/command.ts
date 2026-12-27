@@ -3,13 +3,13 @@ import { resolve } from 'node:path';
 import { containsCredential } from './evidence.ts';
 
 export type Exit = { code: number | null; output: string; timedOut: boolean };
-type ShopEnv = { DATA_DIR?: string; RELEASE?: string; RUN_ID?: string; SHOP_BASE_URL?: string };
+type ShopEnv = { MISE_TRUSTED_CONFIG_PATHS?: string; MISE_DATA_DIR?: string; MISE_OFFLINE?: string; HOME?: string; DATA_DIR?: string; RELEASE?: string; RUN_ID?: string; SHOP_BASE_URL?: string };
 
 // Each shop command owns a POSIX process group, including make, pnpm and test workers.
 export function startGroup(cwd: string, program: string, args: string[], deadline: number, env: ShopEnv) {
   const child = spawn(program, args, {
     cwd, detached: true, stdio: ['ignore', 'pipe', 'pipe'], env: {
-      PATH: process.env.PATH, CI: 'true', HOME: cwd, HOST: '127.0.0.1', PORT: '0', ...env,
+      PATH: process.env.PATH, CI: 'true', HOME: cwd, ...(program === 'mise' ? {} : { HOST: '127.0.0.1', PORT: '0' }), ...env,
       XDG_CACHE_HOME: process.env.APP_PNPM_CACHE ?? resolve('var/pnpm-cache'),
       npm_config_offline: process.env.npm_config_offline === 'true' ? 'true' : 'false',
     },
